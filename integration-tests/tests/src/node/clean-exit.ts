@@ -55,7 +55,7 @@ describe("clean exits in Node.js", function () {
     expectCleanExit(
       `
         const Realm = require(process.env.REALM_PACKAGE_PATH);
-        new Realm.App({ id: "myapp-abcde" });
+        new Realm.App({ id: "myapp-abcde", baseUrl: "http://127.0.0.1:1" });
         Realm.shutdown();
       `,
       Math.min(this.timeout(), 5000),

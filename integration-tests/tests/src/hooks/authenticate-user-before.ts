@@ -15,15 +15,18 @@
 // limitations under the License.
 //
 ////////////////////////////////////////////////////////////////////////////
-import { Credentials } from "realm";
+import { adminCredentials } from "./app-before";
 
-export function authenticateUserBefore({ reuse } = { reuse: true }): void {
+/**
+ * Logs in the first of the test users who can read and write every Realm, unless the app already has a current user.
+ */
+export function authenticateUserBefore(): void {
   before(authenticateUserBefore.name, async function (this: AppContext & Partial<UserContext>) {
     this.longTimeout();
     if (this.app) {
-      this.user = this.app.currentUser || (await this.app.logIn(Credentials.anonymous(reuse)));
+      this.user = this.app.currentUser || (await this.app.logIn(adminCredentials()));
     } else {
-      throw new Error("Missing app on context. Did you forget to use the importAppBefore hook?");
+      throw new Error("Missing app on context. Did you forget to use the appBefore hook?");
     }
   });
 }

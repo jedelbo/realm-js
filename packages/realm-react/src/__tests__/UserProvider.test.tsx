@@ -17,93 +17,56 @@
 ////////////////////////////////////////////////////////////////////////////
 
 import { act, renderHook, waitFor } from "@testing-library/react-native";
-import { AppConfigBuilder } from "@realm/app-importer";
 import Realm, { App } from "realm";
-import React, { useEffect, useState } from "react";
+import React, { useEffect } from "react";
 
 import { AppProvider } from "../AppProvider";
-import { useEmailPasswordAuth } from "../useEmailPasswordAuth";
-import { baseUrl, importApp } from "./helpers";
-import { AuthOperationName } from "../types";
+import { useAuth } from "../useAuth";
+import { baseUrl, testPassword, testUsername } from "./helpers";
 import { UserProvider, useUser } from "../UserProvider";
 
-const testEmail = "test@email.com";
-const testPassword = "password";
-
-// This is used to determine the initial state for user registrations.
-// Ensures that subsequent tests do not register the test user again.
-let userRegistered = false;
+const appId = "user-provider-test";
 
 const Login = () => {
-  const { register, logIn, result } = useEmailPasswordAuth();
-  const [isUserRegistered, setIsUserRegistered] = useState(userRegistered);
+  const { logInWithUsernamePassword, result } = useAuth();
 
   useEffect(() => {
-    if (!isUserRegistered && !result.pending && result.operation !== AuthOperationName.Register) {
-      register({ email: testEmail, password: testPassword });
+    if (!result.pending && !result.success && !result.error) {
+      logInWithUsernamePassword({ username: testUsername, password: testPassword });
     }
-  }, [register, isUserRegistered, result]);
-
-  useEffect(() => {
-    if (result.success && result.operation === AuthOperationName.Register) {
-      userRegistered = true;
-      setIsUserRegistered(true);
-    }
-  }, [result]);
-
-  useEffect(() => {
-    if (isUserRegistered && !result.pending && result.operation !== AuthOperationName.LogInWithEmailPassword) {
-      logIn({ email: testEmail, password: testPassword });
-    }
-  }, [logIn, isUserRegistered]);
+  }, [logInWithUsernamePassword, result]);
 
   return null;
 };
 
-function renderUserProvider(appId: string, baseUrl: string) {
+function renderUserProvider() {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <AppProvider id={appId} baseUrl={baseUrl}>
+    <AppProvider id={appId} baseUrl={baseUrl} metadata={{ mode: Realm.MetadataMode.InMemory }}>
       <UserProvider fallback={<Login />}>{children}</UserProvider>
     </AppProvider>
   );
   return renderHook(() => useUser(), { wrapper });
 }
 
+// Needs a token issuer at REALM_BASE_URL with the user REALM_TEST_USERNAME /
+// REALM_TEST_PASSWORD (see ./helpers.ts).
 describe("UserProvider", () => {
-  describe("with auto confirm", () => {
-    let appId: string;
-    beforeAll(async () => {
-      const config = new AppConfigBuilder("test-app");
-      config.authProvider({
-        name: "local-userpass",
-        type: "local-userpass",
-        config: {
-          autoConfirm: true,
-          resetPasswordUrl: "http://localhost/resetPassword",
-        },
-        disabled: false,
-      });
-      ({ appId } = await importApp(config.config));
+  it("it returns the current logged in user", async () => {
+    const { result } = renderUserProvider();
+    await waitFor(() => expect(result.current).not.toBe(null));
+    expect(result.current.id).toEqual(testUsername);
+  });
+
+  it("it can login twice", async () => {
+    const { result } = renderUserProvider();
+    await waitFor(() => expect(result.current).not.toBe(null));
+
+    const realmApp = new App({ id: appId, baseUrl, metadata: { mode: Realm.MetadataMode.InMemory } });
+    await act(async () => {
+      await realmApp.logIn(Realm.Credentials.usernamePassword(testUsername, testPassword));
     });
-    it("it returns the current logged in user", async () => {
-      const { result } = renderUserProvider(appId, baseUrl);
-      await waitFor(() => expect(result.current).not.toBe(null));
-    });
-    it("it can login twice", async () => {
-      const { result } = renderUserProvider(appId, baseUrl);
-      await waitFor(() => expect(result.current).not.toBe(null));
 
-      const { refreshToken, id } = result.current;
-
-      const creds = Realm.Credentials.emailPassword({ email: testEmail, password: testPassword });
-      const realmApp = new App({ id: appId, baseUrl });
-
-      await act(async () => {
-        realmApp.logIn(creds);
-      });
-
-      expect(id).toEqual(realmApp?.currentUser?.id);
-      expect(refreshToken).toEqual(realmApp?.currentUser?.refreshToken);
-    });
+    await waitFor(() => expect(result.current.refreshToken).toEqual(realmApp.currentUser?.refreshToken));
+    expect(result.current.id).toEqual(realmApp.currentUser?.id);
   });
 });

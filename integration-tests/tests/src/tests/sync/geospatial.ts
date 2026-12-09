@@ -28,8 +28,7 @@ import Realm, {
   kmToRadians,
   miToRadians,
 } from "realm";
-import { authenticateUserBefore, importAppBefore, openRealmBeforeEach } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { authenticateUserBefore, appBefore, openRealmBeforeEach } from "../../hooks";
 import { OpenRealmConfiguration } from "../../utils/open-realm";
 
 class MyGeoPoint implements CanonicalGeoPoint {
@@ -157,7 +156,7 @@ const expectQueryResultValues = (
 };
 
 describe(`GeoSpatial`, () => {
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+  appBefore({}, { flexibleSync: true });
   authenticateUserBefore();
 
   const realmConfig: Partial<OpenRealmConfiguration> = {

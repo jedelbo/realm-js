@@ -17,7 +17,7 @@
 ////////////////////////////////////////////////////////////////////////////
 
 import React, { createContext, useContext, useEffect, useReducer, useState } from "react";
-import type { Realm, AnyUser, DefaultFunctionsFactory } from "realm";
+import type { Realm, AnyUser } from "realm";
 
 import { useApp } from "./AppProvider";
 
@@ -101,11 +101,7 @@ export const UserProvider: React.FC<UserProviderProps> = ({ fallback: Fallback, 
  * logging out, switching user).
  *
  */
-export const useUser = <
-  FunctionsFactoryType extends Realm.DefaultFunctionsFactory = DefaultFunctionsFactory,
-  CustomDataType extends Record<string, unknown> = Record<string, unknown>,
-  UserProfileDataType extends Realm.DefaultUserProfileData = Realm.DefaultUserProfileData,
->(): Realm.User<FunctionsFactoryType, CustomDataType, UserProfileDataType> => {
+export const useUser = (): Realm.User => {
   const user = useContext(UserContext);
 
   if (!user) {

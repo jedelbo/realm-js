@@ -19,18 +19,23 @@
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
-import { AdminApiClient, AppConfig, AppImporter, Credentials } from "@realm/app-importer";
 import { act, waitFor } from "@testing-library/react-native";
 
+/**
+ * Tests that log in need a running token issuer (`realm-token-issuer serve`,
+ * e.g. started by realm-core's tools/run-sync-server.sh) with a user that
+ * has these credentials.
+ */
 const {
-  PUBLIC_KEY: publicKey,
-  PRIVATE_KEY: privateKey,
-  USERNAME: username = "unique_user@domain.com",
-  PASSWORD: password = "password",
-  REALM_BASE_URL: baseUrl = "http://localhost:9090",
+  REALM_BASE_URL: baseUrl = "http://127.0.0.1:8080",
+  REALM_TEST_USERNAME: testUsername = "realm-react-test",
+  REALM_TEST_PASSWORD: testPassword = "realm-react-test-password",
 } = process.env;
 
-export { baseUrl };
+export { baseUrl, testUsername, testPassword };
+
+/** A token issuer URL that nothing listens on, so that every login fails. */
+export const unreachableBaseUrl = "http://127.0.0.1:1";
 
 export async function testAuthOperation({
   authOperation,
@@ -45,28 +50,6 @@ export async function testAuthOperation({
   await waitFor(() => {
     expectedResult();
   });
-}
-
-const importer = new AppImporter({
-  client: new AdminApiClient({
-    baseUrl,
-    credentials:
-      typeof publicKey === "string" && typeof privateKey === "string"
-        ? {
-            kind: "api-key",
-            publicKey,
-            privateKey,
-          }
-        : {
-            kind: "username-password",
-            username,
-            password,
-          },
-  }),
-});
-
-export async function importApp(config: AppConfig): Promise<{ appId: string }> {
-  return importer.importApp(config);
 }
 
 export function randomRealmPath() {

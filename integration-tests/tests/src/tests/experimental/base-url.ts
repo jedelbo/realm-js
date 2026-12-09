@@ -19,11 +19,10 @@
 import { expect } from "chai";
 import "realm/experimental/base-url";
 
-import { baseUrl as originalBaseUrl, importAppBefore } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { baseUrl as originalBaseUrl, appBefore } from "../../hooks";
 
 describe.skipIf(environment.missingServer, "Base URL", () => {
-  importAppBefore(buildAppConfig("with-anon").anonAuth());
+  appBefore();
 
   it("returns the base URL used", function (this: AppContext) {
     expect(this.app.baseUrl).equals(originalBaseUrl);
@@ -47,7 +46,7 @@ describe.skipIf(environment.missingServer, "Base URL", () => {
 
   it("rejects when updating to invalid URL", async function (this: AppContext) {
     await expect(this.app.updateBaseUrl("https://invalid")).to.be.rejectedWith(
-      "request to https://invalid/api/client/",
+      "request to https://invalid/location failed",
     );
 
     expect(this.app.baseUrl).equals(originalBaseUrl);

@@ -27,39 +27,51 @@
       ]
     },
     "start": {
-      "command": "mocha --watch",
+      "command": "tsx scripts/with-sync-server.ts mocha --watch",
       "dependencies": [
         "build-dependencies"
       ],
       "env": {
-        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json"
+        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json",
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
       }
     },
     "test": {
-      "command": "mocha --exit",
+      "command": "tsx scripts/with-sync-server.ts mocha --exit",
       "dependencies": [
         "build-dependencies"
       ],
       "env": {
-        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json"
+        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json",
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
       }
     },
     "coverage": {
-      "command": "nyc mocha --exit",
+      "command": "tsx scripts/with-sync-server.ts nyc mocha --exit",
       "dependencies": [
         "build-dependencies"
       ],
       "env": {
-        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json"
+        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json",
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
       }
     },
     "ci:coverage": {
-      "command": "nyc --reporter=lcov -- mocha --exit",
+      "command": "tsx scripts/with-sync-server.ts nyc --reporter=lcov -- mocha --exit",
       "dependencies": [
         "build-dependencies"
       ],
       "env": {
-        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json"
+        "TSX_TSCONFIG_PATH": "./tsconfig.mocha.json",
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
       }
     },
     "build-dependencies": {
@@ -74,7 +86,6 @@
     "realm": "*"
   },
   "devDependencies": {
-    "@realm/app-importer": "*",
     "@realm/mocha-reporter": "*",
     "@thi.ng/bench": "^3.6.28",
     "@types/chai-as-promised": "^7.1.5",

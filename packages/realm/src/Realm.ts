@@ -43,7 +43,7 @@ import {
 import type { ClassHelpers } from "./ClassHelpers";
 import { ClassMap } from "./ClassMap";
 import { type Configuration, type MigrationCallback, validateConfiguration } from "./Configuration";
-import { type InitialSubscriptions, toBindingSyncConfig } from "./app-services/SyncConfiguration";
+import { type InitialSubscriptions, pathForSyncedRealm, toBindingSyncConfig } from "./app-services/SyncConfiguration";
 import {
   LOG_CATEGORIES,
   type LogCategory,
@@ -377,8 +377,7 @@ export class Realm {
       if (config.path && fs.isAbsolutePath(config.path)) {
         return Realm.normalizePath(config.path);
       } else {
-        const bindingSyncConfig = toBindingSyncConfig(config.sync);
-        return config.sync.user.internal.pathForRealm(bindingSyncConfig, config.path);
+        return pathForSyncedRealm(config.sync, config.path);
       }
     } else {
       return Realm.normalizePath(config.path);
@@ -731,9 +730,9 @@ export class Realm {
     );
     assert(
       syncConfig.flxSyncRequested,
-      "`subscriptions` can only be accessed if flexible sync is enabled, but partition " +
-        "based sync is currently enabled for your Realm. Modify your sync config to remove any `partitionValue` " +
-        "and enable flexible sync, for example: { sync: { user, flexible: true } }",
+      "`subscriptions` can only be accessed if flexible sync is enabled, but it is not enabled " +
+        "for your Realm. Modify your sync config to enable flexible sync, for example: " +
+        "{ sync: { user, flexible: true } }",
     );
 
     return new SubscriptionSet(this, this.internal.latestSubscriptionSet);
@@ -1231,10 +1230,8 @@ export namespace Realm {
 
   export import Object = ns.RealmObject;
   export import App = ns.App;
-  export import Auth = ns.Auth;
   export import BSON = ns.BSON;
   export import Types = ns.Types;
-  export import Services = ns.Services;
 
   export import index = ns.index;
   export import mapTo = ns.mapTo;
@@ -1248,11 +1245,9 @@ export namespace Realm {
   export import AnyResults = ns.AnyResults;
   export import AnySet = ns.AnySet;
   export import AnyUser = ns.AnyUser;
-  export import ApiKey = ns.ApiKey;
   export import AppChangeCallback = ns.AppChangeCallback;
   export import AssertionError = ns.AssertionError;
   export import AppConfiguration = ns.AppConfiguration;
-  export import AppServicesFunction = ns.AppServicesFunction;
   export import BaseConfiguration = ns.BaseConfiguration;
   export import BaseObjectSchema = ns.BaseObjectSchema;
   export import BaseSyncConfiguration = ns.BaseSyncConfiguration;
@@ -1283,8 +1278,6 @@ export namespace Realm {
   export import ConnectionState = ns.ConnectionState;
   export import Counter = ns.Counter;
   export import Credentials = ns.Credentials;
-  export import DefaultFunctionsFactory = ns.DefaultFunctionsFactory;
-  export import DefaultUserProfileData = ns.DefaultUserProfileData;
   export import Dictionary = ns.Dictionary;
   export import DictionaryChangeCallback = ns.DictionaryChangeCallback;
   export import DictionaryChangeSet = ns.DictionaryChangeSet;
@@ -1300,7 +1293,6 @@ export namespace Realm {
   export import IndexedType = ns.IndexedType;
   export import InitialSubscriptions = ns.InitialSubscriptions;
   export import List = ns.List;
-  export import LocalAppConfiguration = ns.LocalAppConfiguration;
   export import LogCategory = ns.LogCategory;
   export import LogEntry = ns.LogEntry;
   export import Logger = ns.Logger;
@@ -1313,8 +1305,6 @@ export namespace Realm {
   export import MigrationCallback = ns.MigrationCallback;
   export import MigrationOptions = ns.MigrationOptions;
   export import Mixed = ns.Types.Mixed;
-  export import MongoDB = ns.MongoDB;
-  export import MongoDBService = ns.MongoDBService;
   export import NumericLogLevel = ns.NumericLogLevel;
   export import ObjectChangeCallback = ns.ObjectChangeCallback;
   export import ObjectChangeSet = ns.ObjectChangeSet;
@@ -1339,7 +1329,6 @@ export namespace Realm {
   export import PropertySchemaShorthand = ns.PropertySchemaShorthand;
   export import PropertySchemaStrict = ns.PropertySchemaStrict;
   export import PropertyTypeName = ns.PropertyTypeName;
-  export import ProviderType = ns.ProviderType;
   export import ProxyType = ns.ProxyType;
   export import RealmEvent = ns.RealmEvent;
   export import RealmEventName = ns.RealmEventName;
@@ -1348,7 +1337,6 @@ export namespace Realm {
   export import RelationshipPropertyTypeName = ns.RelationshipPropertyTypeName;
   export import Results = ns.Results;
   export import SchemaParseError = ns.SchemaParseError;
-  export import SecretApiKey = ns.SecretApiKey;
   export import SessionState = ns.SessionState;
   export import SessionStopPolicy = ns.SessionStopPolicy;
   export import Set = ns.RealmSet;
@@ -1366,16 +1354,11 @@ export namespace Realm {
   export import UpdateMode = ns.UpdateMode;
   export import User = ns.User;
   export import UserChangeCallback = ns.UserChangeCallback;
-  export import UserIdentity = ns.UserIdentity;
   export import UserState = ns.UserState;
   export import UserTypeName = ns.UserTypeName;
   export import WaitForSync = ns.WaitForSync;
-  export import WatchOptionsFilter = ns.WatchOptionsFilter;
-  export import WatchOptionsIds = ns.WatchOptionsIds;
 
   // Deprecated exports below
-  /** @deprecated Will be removed in v13.0.0. Please use {@link ns.AppServicesFunction | AppServicesFunction} */
-  export import RealmFunction = ns.AppServicesFunction;
   /** @deprecated Will be removed in v13.0.0. Please use {@link ns.CanonicalPropertySchema | CanonicalPropertySchema} */
   export import CanonicalObjectSchemaProperty = ns.CanonicalPropertySchema;
   /** @deprecated Will be removed in v13.0.0. Please use {@link ns.ClientResetRecoverUnsyncedChangesConfiguration | ClientResetRecoverUnsyncedChangesConfiguration} */
@@ -1390,8 +1373,6 @@ export namespace Realm {
   export import PropertyType = ns.PropertyTypeName;
   /** @deprecated Use another {@link ns.ClientResetMode | ClientResetMode} than {@link ns.ClientResetMode.Manual | ClientResetMode.Manual}. */
   export import ClientResetError = ns.ClientResetError;
-  /** @deprecated See https://www.mongodb.com/docs/atlas/app-services/reference/push-notifications/ */
-  export import PushClient = ns.PushClient;
 }
 
 // Set default logger and log level.

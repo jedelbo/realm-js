@@ -19,12 +19,9 @@
 import { expect } from "chai";
 import Realm, { AppConfiguration, BSON, MetadataMode } from "realm";
 
-import { importAppBefore } from "../../hooks";
-import { generatePartition } from "../../utils/generators";
-import { baseUrl } from "../../hooks/import-app-before";
-import { select } from "../../utils/select";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { adminCredentials, appBefore, baseUrl, generateAppId, syncPassword } from "../../hooks";
 import { createPromiseHandle } from "../../utils/promise-handle";
+import { syncServerUsers } from "../../utils/sync-server-users";
 
 const TestObjectSchema: Realm.ObjectSchema = {
   primaryKey: "_id",
@@ -75,8 +72,11 @@ interface IDogForSyncSchema {
   realm_id: string | undefined;
 }
 
-function missingAppConfig(): Realm.AppConfiguration {
-  return { id: new BSON.UUID().toString(), baseUrl };
+// Nothing listens on port 1, so apps using this can be created but never log in
+const unreachableBaseUrl = "http://127.0.0.1:1";
+
+function unreachableAppConfig(): Realm.AppConfiguration {
+  return { id: new BSON.UUID().toString(), baseUrl: unreachableBaseUrl };
 }
 
 describe("App", () => {
@@ -86,17 +86,9 @@ describe("App", () => {
     });
 
     it("from config", () => {
-      //even if "id" is not an existing app we can still instantiate a new Realm.
-      const app = new Realm.App(missingAppConfig());
+      // The server isn't contacted before logging in
+      const app = new Realm.App(unreachableAppConfig());
       expect(app).instanceOf(Realm.App);
-    });
-
-    it("from string", () => {
-      //even if "id" is not an existing app we can still instantiate a new Realm.
-      const id = missingAppConfig().id;
-      const app = new Realm.App(id);
-      expect(app).instanceOf(Realm.App);
-      expect(app.id).equals(id);
     });
 
     it("throws on undefined app", function () {
@@ -109,35 +101,27 @@ describe("App", () => {
       expect(() => new Realm.App(1234)).throws("Expected 'config' to be an object, got a number");
     });
 
+    it("throws without a base URL", function () {
+      //@ts-expect-error creating an app without a base URL should fail
+      expect(() => new Realm.App({ id: "test-app" })).throws("Expected 'baseUrl' to be a string, got undefined");
+      expect(() => new Realm.App({ id: "test-app", baseUrl: "" })).throws(
+        "Expected 'baseUrl' to be the URL of the token issuer.",
+      );
+    });
+
     it("uses fetch passed through config", async function () {
       async function fakeFetch(): Promise<never> {
         throw new Error("Boom!");
       }
-      const app = new Realm.App({ id: "test-app", fetch: fakeFetch });
-      await expect(app.logIn(Realm.Credentials.anonymous())).eventually.rejectedWith("Boom!");
+      const app = new Realm.App({ id: "test-app", baseUrl: unreachableBaseUrl, fetch: fakeFetch });
+      await expect(app.logIn(Realm.Credentials.usernamePassword("user", "password"))).eventually.rejectedWith("Boom!");
     });
 
-    it("logging in throws on invalid baseURL", async function () {
-      const id = missingAppConfig().id;
-      const invalidUrlConf = { id, baseUrl: "http://localhost:9999" };
-      const app = new Realm.App(invalidUrlConf);
-
-      const credentials = Realm.Credentials.anonymous();
-      await expect(app.logIn(credentials)).to.be.rejectedWith(
-        select({
-          reactNative: "Network request failed",
-          default: `request to http://localhost:9999/api/client/v2.0/app/${id}/location failed`,
-        }),
-      );
-    });
-
-    it("get returns cached app", () => {
-      const appConfig = missingAppConfig();
-      const app = Realm.App.get(appConfig.id);
-      const cachedApp = Realm.App.get(appConfig.id);
-
-      expect(app).instanceOf(Realm.App);
-      expect(app).equals(cachedApp);
+    it("logging in throws on unreachable baseURL", async function () {
+      const app = new Realm.App(unreachableAppConfig());
+      const credentials = Realm.Credentials.usernamePassword("user", "password");
+      await expect(app.logIn(credentials)).to.be.rejected;
+      expect(app.currentUser).to.be.null;
     });
   });
 
@@ -156,7 +140,11 @@ describe("App", () => {
     });
 
     it("persists a user but does not encrypt it", () => {
-      const config: AppConfiguration = { id: "smurf", metadata: { mode: MetadataMode.NoEncryption } };
+      const config: AppConfiguration = {
+        id: "smurf",
+        baseUrl: unreachableBaseUrl,
+        metadata: { mode: MetadataMode.NoEncryption },
+      };
       const app = new Realm.App(config);
       expect(app).instanceOf(Realm.App);
     });
@@ -167,6 +155,7 @@ describe("App", () => {
       // see also https://github.com/realm/realm-core/issues/7876
       const config: AppConfiguration = {
         id: "cryptosmurf",
+        baseUrl: unreachableBaseUrl,
         metadata: {
           mode: MetadataMode.Encryption,
           encryptionKey,
@@ -177,58 +166,64 @@ describe("App", () => {
     });
 
     it("request encryption without encryption key", () => {
-      const config: AppConfiguration = { id: "smurf", metadata: { mode: MetadataMode.Encryption } };
+      const config: AppConfiguration = {
+        id: "smurf",
+        baseUrl: unreachableBaseUrl,
+        metadata: { mode: MetadataMode.Encryption },
+      };
       expect(() => new Realm.App(config)).to.throw("encryptionKey is required");
     });
 
     it("does not persist a user", () => {
-      const config: AppConfiguration = { id: "smurf", metadata: { mode: MetadataMode.NoMetadata } };
+      const config: AppConfiguration = {
+        id: "smurf",
+        baseUrl: unreachableBaseUrl,
+        metadata: { mode: MetadataMode.NoMetadata },
+      };
       const app = new Realm.App(config);
       expect(app).instanceOf(Realm.App);
     });
   });
 
   describe("with valid app", async () => {
-    importAppBefore(buildAppConfig().anonAuth());
+    appBefore();
 
-    it("logging in throws on non existing app", async function () {
-      // This test is moved here to ensure the server is available before connecting with a non-exisiting app id
-      const appConfig = missingAppConfig();
-      const app = new Realm.App(appConfig);
-      const credentials = Realm.Credentials.anonymous();
-      await expect(app.logIn(credentials)).to.be.rejectedWith(`cannot find app using Client App ID '${appConfig.id}'`);
+    it("logging in throws on an app the user is not granted", async function () {
+      // Admins are granted every app, so only a user granted some apps can be refused one
+      const app = new Realm.App({ id: generateAppId(), baseUrl: baseUrl as string });
+      const credentials = Realm.Credentials.usernamePassword(syncServerUsers.restricted, syncPassword);
+      const error = await app.logIn(credentials).catch((err) => err);
+      expect(error).instanceOf(Error);
+      expect(error.message).equals("access_denied");
+      expect(error.code).equals(4302); // UserAppDomainMismatch
+      expect(app.currentUser).to.be.null;
     });
 
     it("logins successfully ", async function (this: Mocha.Context & AppContext & RealmContext) {
       let user;
       try {
         expect(this.app).instanceOf(Realm.App);
-        const credentials = Realm.Credentials.anonymous();
-        user = await this.app.logIn(credentials);
+        user = await this.app.logIn(adminCredentials());
         expect(user).instanceOf(Realm.User);
-        expect(user.deviceId).to.not.be.null;
-        expect(user.providerType).equals("anon-user");
+        expect(user.isLoggedIn).to.be.true;
       } finally {
         await user?.logOut();
       }
     });
 
     it("logout and allUsers works", async function (this: Mocha.Context & AppContext & RealmContext) {
-      const credentials = Realm.Credentials.anonymous();
-      let users = this.app.allUsers;
-      const nUsers = Object.keys(users).length;
-
-      const user = await this.app.logIn(credentials);
-      users = this.app.allUsers;
-      expect(Object.keys(users).length).equals(nUsers + 1);
+      const user = await this.app.logIn(adminCredentials());
+      expect(this.app.allUsers[user.id]?.isLoggedIn).to.be.true;
       await user.logOut();
 
-      users = this.app.allUsers;
-      expect(Object.keys(users).length).equals(nUsers);
+      // The app still knows the user after logging out, until the user is removed
+      expect(this.app.allUsers[user.id]?.isLoggedIn).to.be.false;
+      await this.app.removeUser(user);
+      expect(this.app.allUsers[user.id]).to.be.undefined;
     });
 
-    it("double login - anonymous", async function (this: Mocha.Context & AppContext & RealmContext) {
-      const credentials = Realm.Credentials.anonymous();
+    it("double login", async function (this: Mocha.Context & AppContext & RealmContext) {
+      const credentials = adminCredentials();
       const user1 = await this.app.logIn(credentials);
       const user2 = await this.app.logIn(credentials);
       expect(user1.id).equals(user2.id);
@@ -240,7 +235,7 @@ describe("App", () => {
     it("currentUser works", async function (this: Mocha.Context & AppContext & RealmContext) {
       expect(this.app.currentUser).to.be.null;
 
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
 
       const user1 = await this.app.logIn(credentials);
       const user2 = this.app.currentUser;
@@ -255,7 +250,7 @@ describe("App", () => {
       RealmContext) {
       expect(this.app.currentUser).to.be.null;
 
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
 
       const handle = createPromiseHandle();
       const listener = () => {
@@ -273,32 +268,6 @@ describe("App", () => {
       await handle;
     });
 
-    it("currentUser is available from a User listener", async function (this: Mocha.Context &
-      AppContext &
-      RealmContext) {
-      expect(this.app.currentUser).to.be.null;
-
-      const credentials = Realm.Credentials.anonymous();
-      const user = await this.app.logIn(credentials);
-
-      const handle = createPromiseHandle();
-      const listener = () => {
-        expect(this.app.currentUser).instanceOf(Realm.User);
-        expect(this.app.currentUser?.id).equals(user.id);
-        user.removeListener(listener);
-        handle.resolve();
-      };
-      user.addListener(listener);
-
-      // Refresh custom data to fire the listener
-      await user.refreshCustomData();
-
-      await user.logOut();
-      expect(this.app.currentUser).to.be.null;
-
-      await handle;
-    });
-
     it("changeListeners works", async function (this: Mocha.Context & AppContext & RealmContext) {
       let eventListenerCalls = 0;
       expect(this.app).instanceOf(Realm.App);
@@ -309,14 +278,12 @@ describe("App", () => {
 
       this.app.addListener(listenerEvent);
 
-      let credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       let user = await this.app.logIn(credentials);
       expect(eventListenerCalls).equals(1);
 
       await user.logOut();
       expect(eventListenerCalls).equals(2);
-      credentials = Realm.Credentials.anonymous();
-
       user = await this.app.logIn(credentials);
       expect(eventListenerCalls).equals(3);
 
@@ -348,35 +315,14 @@ describe("App", () => {
     });
   });
 
-  describe.skipIf(environment.missingServer, "with email-password auth", () => {
-    importAppBefore(
-      buildAppConfig("with-email-password").emailPasswordAuth({
-        autoConfirm: true,
-        resetPasswordUrl: "http://localhost/resetPassword",
-      }),
-    );
-    it("throws on login with non existing user ", async function (this: Mocha.Context & AppContext & RealmContext) {
-      expect(this.app).instanceOf(Realm.App);
-      const credentials = Realm.Credentials.emailPassword("me", "secret");
-      let didFail = false;
-      const user = await this.app.logIn(credentials).catch((err) => {
-        expect(err.message).equals("unauthorized");
-        expect(err.code).equals(4349);
-        didFail = true;
-      });
-      expect(user).to.be.undefined;
-      expect(didFail).equals(true);
-    });
-  });
-
-  describe.skipIf(environment.missingServer, "with sync", () => {
-    importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+  describe("with sync", () => {
+    appBefore();
 
     it("migration while sync is enabled throws", async function (this: Mocha.Context & AppContext & RealmContext) {
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials());
       const config = {
         schema: [TestObjectSchema],
-        sync: { user, partitionValue: '"Lolo"' },
+        sync: { user },
         deleteRealmIfMigrationNeeded: true,
       };
 
@@ -386,13 +332,12 @@ describe("App", () => {
       await user.logOut();
     });
 
-    it("MongoDB Realm sync works", async function (this: Mocha.Context & AppContext & RealmContext) {
+    it("sync works", async function (this: Mocha.Context & AppContext & RealmContext) {
       const dogNames = ["King", "Rex"]; // must be sorted
       let nCalls = 0;
 
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       const user = await this.app.logIn(credentials);
-      const partition = generatePartition();
       const realmConfig = {
         schema: [PersonForSyncSchema, DogForSyncSchema],
         shouldCompact: () => {
@@ -401,7 +346,6 @@ describe("App", () => {
         },
         sync: {
           user: user,
-          partitionValue: partition,
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
       };

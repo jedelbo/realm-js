@@ -18,22 +18,8 @@
 
 export enum AuthOperationName {
   LogIn = "logIn",
-  LogInWithAnonymous = "logInWithAnonymous",
-  LogInWithApiKey = "logInWithApiKey",
-  LogInWithEmailPassword = "logInWithEmailPassword",
-  LogInWithJWT = "logInWithJWT",
-  LogInWithGoogle = "logInWithGoogle",
-  LogInWithApple = "logInWithApple",
-  LogInWithFacebook = "logInWithFacebook",
-  LogInWithFunction = "logInWithFunction",
+  LogInWithUsernamePassword = "logInWithUsernamePassword",
   LogOut = "logOut",
-  Register = "register",
-  Confirm = "confirm",
-  ResendConfirmationEmail = "resendConfirmationEmail",
-  RetryCustomConfirmation = "retryCustomConfirmation",
-  SendResetPasswordEmail = "sendResetPasswordEmail",
-  ResetPassword = "resetPassword",
-  CallResetPasswordFunction = "callResetPasswordFunction",
 }
 
 /**

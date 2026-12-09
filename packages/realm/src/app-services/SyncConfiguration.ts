@@ -18,9 +18,7 @@
 
 import { binding } from "../binding";
 import { assert } from "../assert";
-import { BSON } from "../bson";
 import type { ClientResetError, SyncError } from "../errors";
-import { TypeAssertionError } from "../errors";
 import type { Realm } from "../Realm";
 import { syncProxyConfig } from "../platform";
 import { type AnyUser, User } from "./User";
@@ -36,8 +34,6 @@ import {
   toBindingNotifyBeforeClientReset,
   toBindingStopPolicy,
 } from "./SyncSession";
-
-export type PartitionValue = string | number | BSON.ObjectId | BSON.UUID | null;
 
 export enum OpenRealmBehaviorType {
   DownloadBeforeOpen = "downloadBeforeOpen",
@@ -207,13 +203,32 @@ export type SyncProxyConfig = {
 };
 
 /**
- * This describes the different options used to create a {@link Realm} instance with Atlas App Services synchronization.
+ * This describes the different options used to create a {@link Realm} instance synchronized with the sync server.
+ *
+ * The sync server holds the Realms of an app below the app's path, which is `"/<app id>"` (`id` of the
+ * `AppConfiguration`) unless the token issuer maps the app to another path. The `partition` picks one of them: the
+ * Realm synchronized is at `"<app path>/<partition>"` on the server. Locally, it is stored as `<partition>.realm`, with
+ * `/` percent-encoded, in the user's directory of the app, unless the `path` of the Realm configuration gives another
+ * file name.
  */
 export type BaseSyncConfiguration = {
   /**
-   * A {@link Realm.User} object obtained by calling `Realm.App.logIn`.
+   * A {@link Realm.User} object obtained by calling `Realm.App.logIn`. The Realm synchronized is one of the user's
+   * app, picked by the `partition`.
    */
   user: AnyUser;
+  /**
+   * The Realm of the user's app to synchronize, below the app's path on the sync server. Users of the app who open
+   * the same partition share its data, and each partition is a separate Realm, with its own schema and history.
+   *
+   * A partition is one or more segments separated by `/`, of letters, digits, `.`, `_` and `-`, at most 128
+   * characters in all. A segment cannot start with `.` nor end with `.realm`, `.realm.lock` or `.realm.management`.
+   * @default "default"
+   * @example
+   * // The Realm of a team, shared by its members.
+   * const realm = await Realm.open({ schema, sync: { user, partition: "teams/red" } });
+   */
+  partition?: string;
   /**
    * Whether to create a new file and sync in background or wait for the file to be synced.
    * @default
@@ -282,7 +297,6 @@ export type InitialSubscriptions = {
 
 export type FlexibleSyncConfiguration = BaseSyncConfiguration & {
   flexible: true;
-  partitionValue?: never;
   /**
    * Optional object to configure the setup of an initial set of flexible
    * sync subscriptions to be used when opening the Realm. If this is specified,
@@ -312,7 +326,6 @@ export type FlexibleSyncConfiguration = BaseSyncConfiguration & {
 
 export type PartitionSyncConfiguration = BaseSyncConfiguration & {
   flexible?: never;
-  partitionValue: PartitionValue;
   initialSubscriptions?: never;
 };
 
@@ -322,8 +335,8 @@ export type SyncConfiguration = FlexibleSyncConfiguration | PartitionSyncConfigu
 export function toBindingSyncConfig(config: SyncConfiguration): binding.SyncConfig_Relaxed {
   const {
     user,
+    partition,
     flexible,
-    partitionValue,
     onError,
     _sessionStopPolicy,
     customHttpHeaders,
@@ -338,7 +351,7 @@ export function toBindingSyncConfig(config: SyncConfiguration): binding.SyncConf
 
   return {
     user: syncUser,
-    partitionValue: flexible ? undefined : BSON.EJSON.stringify(partitionValue),
+    partition,
     flxSyncRequested: !!flexible,
     stopPolicy: _sessionStopPolicy
       ? toBindingStopPolicy(_sessionStopPolicy)
@@ -353,6 +366,14 @@ export function toBindingSyncConfig(config: SyncConfiguration): binding.SyncConf
     cancelWaitsOnNonfatalError: cancelWaitsOnNonFatalError,
     proxyConfig: proxyConfig ? parseSyncProxyConfig(proxyConfig) : syncProxyConfig.create(),
   };
+}
+
+/**
+ * The local path of a synced Realm: `<partition>.realm` in the user's directory of the app, unless a custom file name is given.
+ * @internal
+ */
+export function pathForSyncedRealm(config: SyncConfiguration, customFileName: string | undefined): string {
+  return config.user.internal.pathForRealm(toBindingSyncConfig(config), customFileName);
 }
 
 /** @internal */
@@ -461,6 +482,7 @@ export function validateSyncConfiguration(config: unknown): asserts config is Sy
   assert.object(config, "'sync' on realm configuration", { allowArrays: false });
   const {
     user,
+    partition,
     newRealmFileBehavior,
     existingRealmFileBehavior,
     onError,
@@ -472,6 +494,16 @@ export function validateSyncConfiguration(config: unknown): asserts config is Sy
   } = config;
 
   assert.instanceOf(user, User, "'user' on realm sync configuration");
+  // The Realm on the sync server is identified by the user's app and the partition.
+  for (const removed of ["logicalPath", "partitionValue"]) {
+    assert(
+      config[removed] === undefined,
+      `'${removed}' on realm sync configuration is no longer supported: use 'partition' to pick a Realm of the user's app.`,
+    );
+  }
+  if (partition !== undefined) {
+    assert.string(partition, "'partition' on realm sync configuration");
+  }
   if (cancelWaitsOnNonFatalError !== undefined) {
     assert.boolean(cancelWaitsOnNonFatalError, "'cancelWaitOnNonFatalError' on sync configuration");
   }
@@ -574,11 +606,11 @@ function validateClientResetConfiguration(config: unknown): asserts config is Cl
 function validateFlexibleSyncConfiguration(
   config: Record<string, unknown>,
 ): asserts config is FlexibleSyncConfiguration {
-  const { flexible, partitionValue, initialSubscriptions } = config;
+  const { flexible, initialSubscriptions } = config;
 
   assert(
     flexible === true,
-    "'flexible' must always be true for realms using flexible sync. To enable partition-based sync, remove 'flexible' and specify 'partitionValue'.",
+    "'flexible' must always be true for realms using flexible sync. To disable flexible sync, remove 'flexible'.",
   );
   if (initialSubscriptions !== undefined) {
     assert.object(initialSubscriptions, "'initialSubscriptions' on realm sync configuration", { allowArrays: false });
@@ -590,49 +622,25 @@ function validateFlexibleSyncConfiguration(
       );
     }
   }
-  assert(
-    partitionValue === undefined,
-    "'partitionValue' cannot be specified when flexible sync is enabled. To enable partition-based sync, remove 'flexible' and specify 'partitionValue'.",
-  );
 }
 
 /**
- * Validate the fields of a user-provided realm partition sync configuration.
+ * Validate the fields of a user-provided realm sync configuration without flexible sync.
  */
 function validatePartitionSyncConfiguration(
   config: Record<string, unknown>,
 ): asserts config is PartitionSyncConfiguration {
-  const { flexible, partitionValue, initialSubscriptions } = config;
+  const { flexible, initialSubscriptions } = config;
 
-  validatePartitionValue(partitionValue);
-  // We only allow `flexible` to be `true` (for Flexible Sync) or `undefined` (for Partition Sync).
+  // We only allow `flexible` to be `true` (for Flexible Sync) or `undefined` (without it).
   // `{ flexible: false }` is not allowed because TypeScript cannot discriminate that type correctly
   // with `strictNullChecks` disabled, and there is no real use case for `{ flexible: false }`.
   assert(
     flexible === undefined,
-    "'flexible' can only be specified to enable flexible sync. To enable flexible sync, remove 'partitionValue' and set 'flexible' to true.",
+    "'flexible' can only be specified to enable flexible sync. To enable flexible sync, set 'flexible' to true.",
   );
   assert(
     initialSubscriptions === undefined,
-    "'initialSubscriptions' can only be specified when flexible sync is enabled. To enable flexible sync, remove 'partitionValue' and set 'flexible' to true.",
+    "'initialSubscriptions' can only be specified when flexible sync is enabled. To enable flexible sync, set 'flexible' to true.",
   );
-}
-
-/**
- * Validate the user-provided partition value of a realm sync configuration.
- */
-function validatePartitionValue(value: unknown): asserts value is PartitionValue {
-  if (typeof value === "number") {
-    assert(
-      Number.isSafeInteger(value),
-      `Expected 'partitionValue' on realm sync configuration to be an integer, got ${value}.`,
-    );
-  } else {
-    assert(
-      typeof value === "string" || value instanceof BSON.ObjectId || value instanceof BSON.UUID || value === null,
-      `Expected 'partitionValue' on realm sync configuration to be an integer, string, ObjectId, UUID, or null, got ${TypeAssertionError.deriveType(
-        value,
-      )}.`,
-    );
-  }
 }

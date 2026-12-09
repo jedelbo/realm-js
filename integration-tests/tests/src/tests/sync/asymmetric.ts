@@ -19,8 +19,7 @@
 import { expect } from "chai";
 import Realm, { BSON } from "realm";
 
-import { authenticateUserBefore, importAppBefore, openRealmBeforeEach } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { authenticateUserBefore, appBefore, openRealmBeforeEach } from "../../hooks";
 
 describe("Asymmetric sync", function () {
   [true, false].forEach((embeddedAndAsymmetric) => {
@@ -50,7 +49,7 @@ describe("Asymmetric sync", function () {
         },
       };
 
-      importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+      appBefore({}, { flexibleSync: true });
       authenticateUserBefore();
       openRealmBeforeEach({
         schema: [PersonSchema, DogSchema],

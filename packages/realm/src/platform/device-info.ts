@@ -16,10 +16,25 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
-import type { binding } from "./binding";
+/**
+ * Describes the SDK and the platform it runs on, e.g. for the user agent.
+ * @internal
+ */
+export type DeviceInfo = {
+  sdk: string;
+  sdkVersion: string;
+  platform: string;
+  platformVersion: string;
+  deviceName: string;
+  deviceVersion: string;
+  cpuArch: string;
+  frameworkName: string;
+  frameworkVersion: string;
+  bundleId: string;
+};
 
 type DeviceInfoType = {
-  create(): binding.DeviceInfo;
+  create(): DeviceInfo;
 };
 
 /** @internal */

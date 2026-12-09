@@ -16,15 +16,10 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
-import "./tests/credentials/anonymous";
-import "./tests/credentials/api-key";
-import "./tests/credentials/email-password";
-import "./tests/credentials/function";
-import "./tests/credentials/jwt";
-
 import "./tests/experimental/base-url";
 
 import "./tests/sync/app";
+import "./tests/sync/app-realm";
 import "./tests/sync/asymmetric";
 import "./tests/sync/client-reset";
 import "./tests/sync/dictionary";
@@ -33,10 +28,8 @@ import "./tests/sync/flexible";
 import "./tests/sync/geospatial";
 import "./tests/sync/logging";
 import "./tests/sync/mixed";
-import "./tests/sync/mongo-db-client";
 import "./tests/sync/open-behavior";
 import "./tests/sync/open";
-import "./tests/sync/partition-values";
 import "./tests/sync/realm-conversions";
 import "./tests/sync/realm";
 import "./tests/sync/set";

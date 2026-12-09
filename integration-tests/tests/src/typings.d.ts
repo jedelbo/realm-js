@@ -30,51 +30,26 @@ interface path {
 type KnownEnvironment = {
   /** Set the number of milliseconds to use for tests that require a long timeout. */
   longTimeoutMs?: number;
-  /** Set the name of the cluster, used when setting up the "mongodb-atlas" service on imported apps. */
-  mongodbClusterName?: string;
-  /** The type of service to use when importing an app which uses the mongodb service. */
-  mongodbServiceType?: "mongodb" | "mongodb-atlas";
   /** Run the performance tests (skipped by default) */
   performance?: true;
-  /** Disable deletion of the Realm app after the test run. */
-  preserveAppAfterRun?: true;
-  /** Instructs the app importer to reuse and reconfigure a single app. */
-  reuseApp?: true;
   /** Set the default log level to help debugging realm core issues */
   defaultLogLevel?: Realm.App.Sync.LogLevel;
   /** Set the sync client log level to help debugging sync client issues */
   syncLogLevel?: Realm.App.Sync.LogLevel;
 
-  // BaaS server and Realm App Importer specific variables below
+  // Sync server specific variables below
 
   /** Are the tests running without a server? In which case all sync tests should be skipped. */
   missingServer?: boolean;
-  /** The URL of the Realm server to run tests against. */
+  /**
+   * The URL of the realm-token-issuer to run tests against, which tells clients where the realm-sync-server is.
+   * Set by the test harness (scripts/with-sync-server.ts) when it starts the servers. Without it, all sync tests are skipped.
+   */
   baseUrl?: string;
-  /**
-   * Public key part used when authenticating towards BaaS during import of an app.
-   * Note: This is only used when the app importer is ran from within the test suite.
-   * Note: Either (publicKey and privateKey) or (username and password) needs to be set.
-   */
-  publicKey?: string;
-  /**
-   * Private key part used when authenticating towards BaaS during import of an app.
-   * Note: This is only used when the app importer is ran from within the test suite.
-   * Note: Either (publicKey and privateKey) or (username and password) needs to be set.
-   */
-  privateKey?: string;
-  /**
-   * Username used when authenticating towards BaaS during import of an app.
-   * Note: This is only used when the app importer is ran from within the test suite.
-   * Note: Either (publicKey and privateKey) or (username and password) needs to be set.
-   */
-  username?: string;
-  /**
-   * Password used when authenticating towards BaaS during import of an app.
-   * Note: This is only used when the app importer is ran from within the test suite.
-   * Note: Either (publicKey and privateKey) or (username and password) needs to be set.
-   */
-  password?: string;
+  /** The password of the test users the harness added to the token issuer (see src/utils/sync-server-users.ts). */
+  syncPassword?: string;
+  /** Does the server support flexible sync? realm-sync-server doesn't, so the flexible sync tests are skipped unless this is set. */
+  flexibleSync?: boolean;
 
   // Platform specific variables below
 
@@ -142,7 +117,7 @@ declare namespace Mocha {
 }
 
 // Mocha contexts made available by hooks
-type AppContext = { app: Realm.App; databaseName: string } & Mocha.Context;
+type AppContext = { app: Realm.App } & Mocha.Context;
 type UserContext = { user: Realm.User } & Mocha.Context;
 type CloseRealmOptions = { deleteFile: boolean; clearTestState: boolean; reopen: boolean };
 type RealmContext = {

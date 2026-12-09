@@ -20,12 +20,11 @@ import { expect } from "chai";
 import Realm from "realm";
 
 import { PersonSchema, IPerson } from "../../schemas/person-and-dog-with-object-ids";
-import { authenticateUserBefore, importAppBefore, openRealmBefore } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { authenticateUserBefore, appBefore, openRealmBefore } from "../../hooks";
 
 describe("Synced Realm as local", function () {
   this.timeout(60_000); // TODO: Temporarily hardcoded until envs are set up.
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+  appBefore({}, { flexibleSync: true });
   authenticateUserBefore();
   openRealmBefore({
     schema: [PersonSchema],

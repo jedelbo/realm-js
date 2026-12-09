@@ -46,12 +46,11 @@ import Realm, {
   WaitForSync,
 } from "realm";
 
-import { authenticateUserBefore, importAppBefore, openRealmBeforeEach } from "../../hooks";
+import { adminCredentials, authenticateUserBefore, appBefore, openRealmBeforeEach } from "../../hooks";
 import { closeRealm } from "../../utils/close-realm";
 import { expectClientResetError } from "../../utils/expect-sync-error";
 import { createSyncConfig } from "../../utils/open-realm";
 import { createPromiseHandle } from "../../utils/promise-handle";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 export const PersonSchema: Realm.ObjectSchema = {
   name: "Person",
@@ -181,9 +180,9 @@ async function addSubscriptionAndSync<T extends Realm.Object<T>>(
 
 describe("Flexible sync", function () {
   this.timeout(60_000); // TODO: Temporarily hardcoded until envs are set up.
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+  appBefore({}, { flexibleSync: true });
   // TODO: Do we need to avoid reuse? It may be necessary for the Progress Notification tests.
-  authenticateUserBefore({ reuse: false });
+  authenticateUserBefore();
   afterEach(() => {
     Realm.clearTestState();
   });
@@ -231,21 +230,19 @@ describe("Flexible sync", function () {
         await expect(openRealm()).to.not.be.rejected;
       });
 
-      it("does not accept { flexible: true } and a partition value", function () {
-        expect(() => {
-          // @ts-expect-error Intentionally testing the wrong type
-          new Realm({
-            sync: {
-              _sessionStopPolicy: SessionStopPolicy.Immediately,
-              flexible: true,
-              user: this.user,
-              partitionValue: "test",
-            },
-          });
-        }).to.throw("'partitionValue' cannot be specified when flexible sync is enabled");
+      it("stores the Realm of the app as default.realm", function () {
+        const realm = new Realm({
+          sync: {
+            _sessionStopPolicy: SessionStopPolicy.Immediately,
+            flexible: true,
+            user: this.user,
+          },
+        } as ConfigurationWithSync);
+        expect(realm.syncSession?.config.flexible).to.be.true;
+        expect(realm.path.endsWith("/default.realm")).to.be.true;
       });
 
-      it("does not accept { flexible: false } and a partition value", function () {
+      it("does not accept { flexible: false }", function () {
         expect(() => {
           // @ts-expect-error Intentionally testing the wrong type
           new Realm({
@@ -253,22 +250,20 @@ describe("Flexible sync", function () {
               _sessionStopPolicy: SessionStopPolicy.Immediately,
               flexible: false,
               user: this.user,
-              partitionValue: "test",
             },
           });
         }).to.throw(
-          "'flexible' can only be specified to enable flexible sync. To enable flexible sync, remove 'partitionValue' and set 'flexible' to true",
+          "'flexible' can only be specified to enable flexible sync. To enable flexible sync, set 'flexible' to true",
         );
       });
 
-      it("accepts { flexible: undefined } and a partition value", function () {
+      it("accepts { flexible: undefined }", function () {
         expect(() => {
           new Realm({
             sync: {
               _sessionStopPolicy: SessionStopPolicy.Immediately,
               flexible: undefined,
               user: this.user,
-              partitionValue: "test",
             },
           } as ConfigurationWithSync);
         }).to.not.throw();
@@ -560,13 +555,13 @@ describe("Flexible sync", function () {
           );
         });
 
-        it("throws an error if the Realm has a partition based sync config", function (this: RealmContext) {
+        it("throws an error if the Realm's sync config does not enable flexible sync", function (this: RealmContext) {
           const realm = new Realm({
             schema: [Person],
-            sync: { user: this.user, partitionValue: "test" },
+            sync: { user: this.user },
           });
           expect(() => realm.subscriptions).to.throw(
-            "`subscriptions` can only be accessed if flexible sync is enabled, but partition based sync is currently enabled for your Realm. Modify your sync config to remove any `partitionValue` and enable flexible sync, for example: { sync: { user, flexible: true } }",
+            "`subscriptions` can only be accessed if flexible sync is enabled, but it is not enabled for your Realm. Modify your sync config to enable flexible sync, for example: { sync: { user, flexible: true } }",
           );
         });
       });
@@ -2239,7 +2234,7 @@ describe("Flexible sync", function () {
             schema: [Person, Dog],
             sync: {
               flexible: true,
-              user: await this.app.logIn(Credentials.anonymous(false)),
+              user: await this.app.logIn(adminCredentials(1)),
               newRealmFileBehavior: {
                 type: OpenRealmBehaviorType.OpenImmediately,
               },
@@ -2285,7 +2280,7 @@ describe("Flexible sync", function () {
             schema: [Person, Dog],
             sync: {
               flexible: true,
-              user: await this.app.logIn(Credentials.anonymous(false)),
+              user: await this.app.logIn(adminCredentials(1)),
               newRealmFileBehavior: {
                 type: OpenRealmBehaviorType.OpenImmediately,
               },
@@ -2414,7 +2409,7 @@ describe("Flexible sync", function () {
             schema: [Person, Dog],
             sync: {
               flexible: true,
-              user: await this.app.logIn(Credentials.anonymous(false)),
+              user: await this.app.logIn(adminCredentials(1)),
               newRealmFileBehavior: {
                 type: OpenRealmBehaviorType.OpenImmediately,
               },

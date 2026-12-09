@@ -252,8 +252,8 @@ export function mergeRealmConfiguration(
   configB: PartialRealmConfiguration,
 ): Realm.Configuration {
   // In order to granularly update sync properties on the RealmProvider, sync must be
-  // seperately applied to the configuration.  This allows for dynamic updates to the
-  // partition field.
+  // seperately applied to the configuration.  This allows for dynamic updates to
+  // individual sync properties.
   const sync = { ...configA.sync, ...configB.sync };
 
   return {

@@ -19,10 +19,9 @@
 import { expect } from "chai";
 import Realm, { CollectionChangeSet } from "realm";
 
-import { importAppBefore, openRealmBeforeEach } from "../../hooks";
+import { adminCredentials, appBefore, openRealmBeforeEach } from "../../hooks";
 import { expectArraysEqual, expectDecimalEqual } from "../../utils/comparisons";
 import { sleep } from "../../utils/sleep";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 const CarSchema: Realm.ObjectSchema = {
   name: "Car",
@@ -1362,8 +1361,6 @@ describe("Realmtest", () => {
     });
 
     describe("schemaVersion", () => {
-      importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
-
       [true, false].forEach((encryption) => {
         it(`yields correct value on a local realm (encryption = ${encryption})`, () => {
           const encryptionKey = new Int8Array(64);
@@ -1381,8 +1378,6 @@ describe("Realmtest", () => {
     });
 
     describe("exists", () => {
-      importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
-
       it("yields correct value on a local realm", () => {
         const config = { schema: [TestObject] };
 
@@ -1390,16 +1385,19 @@ describe("Realmtest", () => {
         new Realm(config).close();
         expect(Realm.exists(config)).to.be.true;
       });
+    });
+
+    describe("exists with sync", () => {
+      appBefore();
 
       it("yields correct value on a synced realm", function (this: AppContext) {
-        const credentials = Realm.Credentials.anonymous();
+        const credentials = adminCredentials();
 
         return this.app.logIn(credentials).then((user) => {
           const config = {
             schema: [TestObjectWithPkSchema],
             sync: {
               user,
-              partitionValue: "LoLo",
             },
           };
           expect(Realm.exists(config)).to.be.false;
@@ -2109,15 +2107,15 @@ describe("Realmtest", () => {
   });
 
   describe("with sync", () => {
-    importAppBefore(buildAppConfig("with-anon").anonAuth().partitionBasedSync());
+    appBefore();
 
     it("custom path gets correctly set", async function (this: RealmContext & AppContext) {
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials());
       const testPath = "custom_path.realm";
       const pathSeparator = "/";
       const defaultDir =
         Realm.defaultPath.substring(0, Realm.defaultPath.lastIndexOf(pathSeparator) + 1) +
-        "mongodb-realm" +
+        "realm-sync" +
         pathSeparator +
         this.app.id +
         pathSeparator +
@@ -2127,7 +2125,7 @@ describe("Realmtest", () => {
       const realm = await Realm.open({
         path: testPath,
         schema: [TestObjectWithPkSchema],
-        sync: { user, partitionValue: '"Lolo"' },
+        sync: { user },
       });
       expect(realm.path).equals(defaultDir + testPath);
       const path = realm.path;
@@ -2137,10 +2135,10 @@ describe("Realmtest", () => {
     });
 
     it("data is deleted on realm with custom path", async function (this: RealmContext & AppContext) {
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials());
       const config = {
         schema: [TestObjectWithPkSchema],
-        sync: { user, partitionValue: '"Lolo"' },
+        sync: { user },
       };
       const realm = new Realm(config);
       const path = realm.path;

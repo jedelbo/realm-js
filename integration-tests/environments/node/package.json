@@ -6,25 +6,35 @@
   "scripts": {
     "test": "wireit",
     "test:commonjs": "wireit",
-    "test:ci": "mocha-remote --reporter @realm/mocha-reporter -- tsx index.mjs",
+    "test:ci": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter @realm/mocha-reporter -- tsx index.mjs",
     "lint": "eslint --ext js,mjs ."
   },
   "wireit": {
     "test": {
-      "command": "mocha-remote --reporter @realm/mocha-reporter -- tsx index.mjs",
+      "command": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter @realm/mocha-reporter -- tsx index.mjs",
       "dependencies": [
         "../../../packages/realm:build:ts",
         "../../../packages/realm:build:node",
         "../../../packages/mocha-reporter:bundle"
-      ]
+      ],
+      "env": {
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
+      }
     },
     "test:commonjs": {
-      "command": "mocha-remote --reporter @realm/mocha-reporter -- tsx index.cjs",
+      "command": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter @realm/mocha-reporter -- tsx index.cjs",
       "dependencies": [
         "../../../packages/realm:build:ts",
         "../../../packages/realm:build:node",
         "../../../packages/mocha-reporter:bundle"
-      ]
+      ],
+      "env": {
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
+      }
     }
   },
   "dependencies": {
@@ -35,7 +45,6 @@
     "realm": "*"
   },
   "devDependencies": {
-    "@realm/app-importer": "*",
     "@realm/mocha-reporter": "*",
     "cmake-js": "^6.1.0"
   }

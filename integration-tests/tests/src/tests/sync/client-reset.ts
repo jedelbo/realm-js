@@ -22,17 +22,14 @@ import Realm, {
   ClientResetMode,
   SessionStopPolicy,
   User,
-  App,
   Configuration,
   ConfigurationWithSync,
   SyncError,
 } from "realm";
-import { authenticateUserBefore, importAppBefore } from "../../hooks";
+import { appBefore, authenticateUserBefore } from "../../hooks";
 import { DogSchema, PersonSchema } from "../../schemas/person-and-dog-with-object-ids";
 import { expectClientResetError } from "../../utils/expect-sync-error";
 import { createPromiseHandle } from "../../utils/promise-handle";
-import { buildAppConfig } from "../../utils/build-app-config";
-import { baasAdminClient } from "../../utils/baas-admin-api";
 
 const FlexiblePersonSchema = { ...PersonSchema, properties: { ...PersonSchema.properties, nonQueryable: "string?" } };
 const FlexibleDogSchema = { ...DogSchema, properties: { ...DogSchema.properties, nonQueryable: "string?" } };
@@ -50,125 +47,8 @@ function addSubscriptions(realm: Realm): void {
   });
 }
 
-function getPartitionValue() {
+function getPartition() {
   return new BSON.UUID().toHexString();
-}
-
-async function triggerClientReset(app: App, syncSession: Realm.App.Sync.Session): Promise<void> {
-  const { fileIdent } = syncSession as unknown as Record<string, unknown>;
-  if (typeof fileIdent !== "bigint") {
-    throw new Error("Expected the internal file ident");
-  }
-  await baasAdminClient.ensureLogIn();
-  const { _id } = await baasAdminClient.getAppByClientAppId(app.id);
-  syncSession.pause();
-  await baasAdminClient.forceSyncReset(_id, Number(fileIdent));
-  syncSession.resume();
-}
-
-async function waitServerSideClientResetDiscardUnsyncedChangesCallbacks(
-  useFlexibleSync: boolean,
-  schema: Realm.ObjectSchema[],
-  app: App,
-  user: User,
-  actionBefore: (realm: Realm) => void,
-  actionAfter: (beforeRealm: Realm, afterRealm: Realm) => void,
-): Promise<void> {
-  const resetHandle = createPromiseHandle();
-  let afterCalled = false;
-  let beforeCalled = false;
-  const config: ConfigurationWithSync = {
-    schema,
-    sync: {
-      user,
-      // @ts-expect-error this setting is not for users to consume
-      _sessionStopPolicy: SessionStopPolicy.Immediately,
-      ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
-      clientReset: {
-        mode: ClientResetMode.DiscardUnsyncedChanges,
-        onAfter: (before: Realm, after: Realm) => {
-          afterCalled = true;
-          actionAfter(before, after);
-          if (beforeCalled) {
-            resetHandle.resolve();
-          }
-        },
-        onBefore: (realm: Realm) => {
-          beforeCalled = true;
-          actionBefore(realm);
-          if (afterCalled) {
-            resetHandle.resolve();
-          }
-        },
-      },
-    },
-  };
-  const realm = new Realm(config);
-  if (useFlexibleSync) {
-    addSubscriptions(realm);
-  }
-
-  const { syncSession } = realm;
-  if (!syncSession) {
-    throw new Error("Expected a sync session");
-  }
-
-  await syncSession.uploadAllLocalChanges();
-  await triggerClientReset(app, syncSession);
-  await resetHandle;
-}
-
-async function waitServerSideClientResetRecoveryCallbacks(
-  useFlexibleSync: boolean,
-  schema: Realm.ObjectSchema[],
-  app: App,
-  user: User,
-  actionBefore: (realm: Realm) => void,
-  actionAfter: (beforeRealm: Realm, afterRealm: Realm) => void,
-): Promise<void> {
-  const resetHandle = createPromiseHandle();
-  let afterCalled = false;
-  let beforeCalled = false;
-
-  const config: ConfigurationWithSync = {
-    schema,
-    sync: {
-      user,
-      // @ts-expect-error this setting is not for users to consume
-      _sessionStopPolicy: SessionStopPolicy.Immediately,
-      ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
-      clientReset: {
-        mode: ClientResetMode.RecoverUnsyncedChanges,
-        onAfter: (before: Realm, after: Realm) => {
-          afterCalled = true;
-          actionAfter(before, after);
-          if (beforeCalled) {
-            resetHandle.resolve();
-          }
-        },
-        onBefore: (realm: Realm) => {
-          beforeCalled = true;
-          actionBefore(realm);
-          if (afterCalled) {
-            resetHandle.resolve();
-          }
-        },
-      },
-    },
-  };
-  const realm = new Realm(config);
-  if (useFlexibleSync) {
-    addSubscriptions(realm);
-  }
-
-  const { syncSession } = realm;
-  if (!syncSession) {
-    throw new Error("Expected a sync session");
-  }
-
-  await syncSession.uploadAllLocalChanges();
-  await triggerClientReset(app, syncSession);
-  await resetHandle;
 }
 
 async function waitSimulatedClientResetDiscardUnsyncedChangesCallbacks(
@@ -188,7 +68,7 @@ async function waitSimulatedClientResetDiscardUnsyncedChangesCallbacks(
       user,
       // @ts-expect-error this setting is not for users to consume
       _sessionStopPolicy: SessionStopPolicy.Immediately,
-      ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+      ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
       clientReset: {
         mode: ClientResetMode.DiscardUnsyncedChanges,
         onAfter: (before: Realm, after: Realm) => {
@@ -238,7 +118,7 @@ async function waitSimulatedClientResetRecoverCallbacks(
       user,
       // @ts-expect-error this setting is not for users to consume
       _sessionStopPolicy: SessionStopPolicy.Immediately,
-      ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+      ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
       clientReset: {
         mode: ClientResetMode.RecoverUnsyncedChanges,
         onAfter: (before: Realm, after: Realm) => {
@@ -307,11 +187,7 @@ function getSchema(useFlexibleSync: boolean) {
 [false /*, true*/].forEach((useFlexibleSync) => {
   describe(`client reset handling (${getPartialTestTitle(useFlexibleSync)} sync)`, function () {
     this.longTimeout(); // client reset with flexible sync can take quite some time
-    importAppBefore(
-      useFlexibleSync
-        ? buildAppConfig("with-flx").anonAuth().flexibleSync()
-        : buildAppConfig("with-pbs").anonAuth().partitionBasedSync(),
-    );
+    appBefore({}, { flexibleSync: useFlexibleSync });
     authenticateUserBefore();
 
     it(`manual client reset requires either error handler, client reset callback or both (${getPartialTestTitle(
@@ -322,7 +198,7 @@ function getSchema(useFlexibleSync: boolean) {
         sync: {
           // @ts-expect-error this setting is not for users to consume
           _sessionStopPolicy: SessionStopPolicy.Immediately,
-          ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+          ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
           user: this.user,
           clientReset: {
             mode: ClientResetMode.Manual,
@@ -341,7 +217,7 @@ function getSchema(useFlexibleSync: boolean) {
         sync: {
           //@ts-expect-error Internal field
           _sessionStopPolicy: SessionStopPolicy.Immediately,
-          ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+          ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
           user: this.user,
           clientReset: {
             mode: ClientResetMode.Manual,
@@ -377,7 +253,7 @@ function getSchema(useFlexibleSync: boolean) {
           sync: {
             // @ts-expect-error this setting is not for users to consume
             _sessionStopPolicy: SessionStopPolicy.Immediately,
-            ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+            ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
             user: this.user,
             clientReset: {
               mode: ClientResetMode.Manual,
@@ -410,7 +286,7 @@ function getSchema(useFlexibleSync: boolean) {
           sync: {
             // @ts-expect-error this setting is not for users to consume
             _sessionStopPolicy: SessionStopPolicy.Immediately,
-            ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+            ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
             user: this.user,
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
             onError: (_) => {
@@ -447,7 +323,7 @@ function getSchema(useFlexibleSync: boolean) {
           schema: getSchema(useFlexibleSync),
           sync: {
             user: this.user,
-            ...(useFlexibleSync ? { flexible: true } : { partitionValue: getPartitionValue() }),
+            ...(useFlexibleSync ? { flexible: true } : { partition: getPartition() }),
             onError: () => {
               resolve();
             },
@@ -513,59 +389,6 @@ function getSchema(useFlexibleSync: boolean) {
       await waitSimulatedClientResetRecoverCallbacks(
         useFlexibleSync,
         getSchema(useFlexibleSync),
-        this.user,
-        clientResetBefore,
-        clientResetAfter,
-      );
-    });
-
-    it(`handles discard local client reset with ${getPartialTestTitle(
-      useFlexibleSync,
-    )} sync enabled`, async function (this: RealmContext) {
-      // (i)   using a client reset in "DiscardUnsyncedChanges" mode, a fresh copy
-      //       of the Realm will be downloaded (resync)
-      // (ii)  two callback will be called, while the sync error handler is not
-      // (iii) after the reset, the Realm can be used as before
-
-      const clientResetBefore = (realm: Realm) => {
-        expect(realm.schema.length).to.equal(2);
-      };
-      const clientResetAfter = (beforeRealm: Realm, afterRealm: Realm) => {
-        expect(beforeRealm.schema.length).to.equal(2);
-        expect(afterRealm.schema.length).to.equal(2);
-      };
-
-      await waitServerSideClientResetDiscardUnsyncedChangesCallbacks(
-        useFlexibleSync,
-        getSchema(useFlexibleSync),
-        this.app,
-        this.user,
-        clientResetBefore,
-        clientResetAfter,
-      );
-    });
-
-    it(`handles recovery client reset with ${getPartialTestTitle(
-      useFlexibleSync,
-    )} sync enabled`, async function (this: RealmContext) {
-      // (i)   using a client reset in "Recovery" mode, a fresh copy
-      //       of the Realm will be downloaded (resync)
-      // (ii)  two callback will be called, while the sync error handler is not
-      // (iii) after the reset, the Realm can be used as before
-      this.timeout(5 * 60 * 1000);
-      this.retries(3);
-      const clientResetBefore = (realm: Realm) => {
-        expect(realm.schema.length).to.equal(2);
-      };
-      const clientResetAfter = (beforeRealm: Realm, afterRealm: Realm) => {
-        expect(beforeRealm.schema.length).to.equal(2);
-        expect(afterRealm.schema.length).to.equal(2);
-      };
-
-      await waitServerSideClientResetRecoveryCallbacks(
-        useFlexibleSync,
-        getSchema(useFlexibleSync),
-        this.app,
         this.user,
         clientResetBefore,
         clientResetAfter,

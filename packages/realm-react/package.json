@@ -35,8 +35,7 @@
       "dependencies": [
         "../realm:build:ts",
         "../realm:build:node",
-        "../realm-common:bundle",
-        "../realm-app-importer:type-check"
+        "../realm-common:bundle"
       ]
     },
     "docs": {
@@ -52,7 +51,6 @@
     "@babel/preset-typescript": "^7.24.6",
     "@babel/runtime": "^7.24.6",
     "@react-native/babel-preset": "0.80.2",
-    "@realm/app-importer": "*",
     "@testing-library/react-native": "^12.8.0",
     "@types/jest": "^29.5.12",
     "@types/react": "^19.1.9",

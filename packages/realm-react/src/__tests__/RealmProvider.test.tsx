@@ -580,12 +580,12 @@ describe("RealmProvider", () => {
   describe("mergeRealmConfiguration", () => {
     it("merges two realm configurations", () => {
       const configA: Realm.Configuration = { schema: [catSchema], deleteRealmIfMigrationNeeded: true };
-      const configB: Realm.Configuration = { sync: { user: {} as User, partitionValue: "someValue" } };
+      const configB: Realm.Configuration = { sync: { user: {} as User, customHttpHeaders: { value: "someValue" } } };
 
       const expectedResult = {
         schema: [catSchema],
         deleteRealmIfMigrationNeeded: true,
-        sync: { user: {} as User, partitionValue: "someValue" },
+        sync: { user: {} as User, customHttpHeaders: { value: "someValue" } },
       };
 
       const result = mergeRealmConfiguration(configA, configB);
@@ -616,24 +616,24 @@ describe("RealmProvider", () => {
   describe("areConfigurationsIdentical", () => {
     it("returns false if changes detected", () => {
       let configA: Realm.Configuration = { schema: [catSchema], deleteRealmIfMigrationNeeded: true };
-      let configB: Realm.Configuration = { sync: { user: {} as User, partitionValue: "someValue" } };
+      let configB: Realm.Configuration = { sync: { user: {} as User, customHttpHeaders: { value: "someValue" } } };
 
       expect(areConfigurationsIdentical(configA, configB)).toBeFalsy();
 
       configA = {
         schema: [dogSchema, catSchema],
-        sync: { user: {} as User, partitionValue: "otherValue" },
+        sync: { user: {} as User, customHttpHeaders: { value: "otherValue" } },
       };
       configB = {
         schema: [dogSchema, catSchema],
-        sync: { user: {} as User, partitionValue: "someValue" },
+        sync: { user: {} as User, customHttpHeaders: { value: "someValue" } },
       };
 
       expect(areConfigurationsIdentical(configA, configB)).toBeFalsy();
       configA = { schema: [catSchema], deleteRealmIfMigrationNeeded: true };
       configB = {
         schema: [dogSchema, catSchema],
-        sync: { user: {} as User, partitionValue: "someValue" },
+        sync: { user: {} as User, customHttpHeaders: { value: "someValue" } },
       };
 
       expect(areConfigurationsIdentical(configA, configB)).toBeFalsy();
@@ -645,6 +645,11 @@ describe("RealmProvider", () => {
 
       configA = { schema: [dogSchema, catSchema], deleteRealmIfMigrationNeeded: true };
       configB = { schema: [catSchema, dogSchema], deleteRealmIfMigrationNeeded: true };
+
+      expect(areConfigurationsIdentical(configA, configB)).toBeFalsy();
+
+      configA = { schema: [catSchema], sync: { user: {} as User, partition: "teams/red" } };
+      configB = { schema: [catSchema], sync: { user: {} as User, partition: "teams/blue" } };
 
       expect(areConfigurationsIdentical(configA, configB)).toBeFalsy();
     });

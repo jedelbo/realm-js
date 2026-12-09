@@ -19,8 +19,7 @@
 import { expect } from "chai";
 import Realm from "realm";
 
-import { importAppBefore } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { adminCredentials, appBefore } from "../../hooks";
 
 const TestObjectSchema = {
   name: "TestObject",
@@ -84,18 +83,17 @@ describe("Encryption", () => {
   });
 
   describe("with sync", () => {
-    importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+    appBefore();
 
     it("can set property in config", async function (this: AppContext) {
       this.longTimeout();
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       return this.app.logIn(credentials).then((user: Realm.User) => {
         new Realm({
           path: "encrypted.realm",
           encryptionKey: new Int8Array(64),
           sync: {
             user: user,
-            partitionValue: "LoLo",
           },
         });
       });

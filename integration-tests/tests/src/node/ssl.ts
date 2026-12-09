@@ -35,19 +35,18 @@ import Realm, {
 } from "realm";
 
 import { PersonSchema } from "../schemas/person-and-dog-with-object-ids";
-import { buildAppConfig } from "../utils/build-app-config";
 import { closeRealm } from "../utils/close-realm";
 import { createPromiseHandle } from "../utils/promise-handle";
-import { importAppBefore } from "../hooks";
-import { baseUrl } from "../hooks/import-app-before";
+import { adminCredentials, appBefore } from "../hooks";
+import { baseUrl } from "../hooks/app-before";
 
 // IMPORTANT:
 // * Can only run on non-Apple machines, otherwise tests will await forever.
-// * Can only run if the baseUrl points to a server using TLS / HTTPs.
-const missingTLS = baseUrl.startsWith("http://");
+// * Can only run if the baseUrl points to a token issuer using TLS / HTTPS, which points to a sync server using TLS.
+const missingTLS = !baseUrl?.startsWith("https://");
 describe.skipIf(platform() === "darwin" || missingTLS, "SSL Configuration", function () {
   this.longTimeout();
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+  appBefore();
 
   beforeEach(async function (this: AppContext & Mocha.Context) {
     await logIn(this.app);
@@ -58,7 +57,7 @@ describe.skipIf(platform() === "darwin" || missingTLS, "SSL Configuration", func
   });
 
   async function logIn(app: App): Promise<User> {
-    return app.currentUser ?? app.logIn(Credentials.anonymous());
+    return app.currentUser ?? app.logIn(adminCredentials());
   }
 
   async function logOut(app: App): Promise<void> {
@@ -70,7 +69,6 @@ describe.skipIf(platform() === "darwin" || missingTLS, "SSL Configuration", func
       schema: [PersonSchema],
       sync: {
         user,
-        flexible: true,
         ssl,
         onError,
         // @ts-expect-error Internal field

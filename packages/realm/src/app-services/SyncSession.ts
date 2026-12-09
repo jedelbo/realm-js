@@ -16,8 +16,6 @@
 //
 ////////////////////////////////////////////////////////////////////////////
 
-import { EJSON } from "bson";
-
 import { binding } from "../binding";
 import { assert } from "../assert";
 import { ClientResetError, fromBindingSyncError } from "../errors";
@@ -31,7 +29,6 @@ import {
   type ClientResetFallbackCallback,
   ClientResetMode,
   type ErrorCallback,
-  type PartitionValue,
   SessionStopPolicy,
   type SyncConfiguration,
 } from "./SyncConfiguration";
@@ -162,7 +159,7 @@ function fromBindingSessionState(state: binding.SyncSessionState) {
 export function toBindingErrorHandler(onError: ErrorCallback) {
   return (sessionInternal: binding.SyncSession, bindingError: binding.SyncError) => {
     // TODO: Return some cached sync session, instead of creating a new wrapper on every error
-    // const session = App.Sync.getSyncSession(user, partitionValue);
+    // const session = App.Sync.getSyncSession(user);
     const session = new SyncSession(sessionInternal);
     const error = fromBindingSyncError(bindingError);
     onError(session, error);
@@ -356,22 +353,13 @@ export class SyncSession {
         throw new Error("User is null");
       }
       const user = new User(appUser, mockApp);
-      const { partitionValue, flxSyncRequested, customHttpHeaders, clientValidateSsl, sslTrustCertificatePath } =
+      const { partition, flxSyncRequested, customHttpHeaders, clientValidateSsl, sslTrustCertificatePath } =
         internal.config;
+      const ssl = { validate: clientValidateSsl, certificatePath: sslTrustCertificatePath };
       if (flxSyncRequested) {
-        return {
-          user,
-          flexible: true,
-          customHttpHeaders,
-          ssl: { validate: clientValidateSsl, certificatePath: sslTrustCertificatePath },
-        };
+        return { user, partition, flexible: true, customHttpHeaders, ssl };
       } else {
-        return {
-          user,
-          partitionValue: EJSON.parse(partitionValue) as PartitionValue,
-          customHttpHeaders,
-          ssl: { validate: clientValidateSsl, certificatePath: sslTrustCertificatePath },
-        };
+        return { user, partition, customHttpHeaders, ssl };
       }
     });
   }

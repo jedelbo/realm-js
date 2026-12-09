@@ -17,12 +17,11 @@
 ////////////////////////////////////////////////////////////////////////////
 import { expect } from "chai";
 import Realm from "realm";
-import { authenticateUserBefore, importAppBefore, openRealmBefore } from "../../hooks";
+import { authenticateUserBefore, appBefore, openRealmBefore } from "../../hooks";
 import { itUploadsDeletesAndDownloads } from "./upload-delete-download";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 describe("Type roundtrip of set object", () => {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+  appBefore();
   authenticateUserBefore();
 
   class SetObject extends Realm.Object {
@@ -41,7 +40,7 @@ describe("Type roundtrip of set object", () => {
 
   openRealmBefore({
     schema: [SetObject],
-    sync: { partitionValue: "set-test" },
+    sync: {},
   });
 
   const expectedObject = {

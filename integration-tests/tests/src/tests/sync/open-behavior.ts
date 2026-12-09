@@ -17,10 +17,9 @@
 ////////////////////////////////////////////////////////////////////////////
 import { expect } from "chai";
 import Realm, { BSON, OpenRealmBehaviorType, OpenRealmTimeOutBehavior } from "realm";
-import { generatePartition, randomVerifiableEmail } from "../../utils/generators";
-import { importAppBefore } from "../../hooks";
+import { adminCredentials, appBefore } from "../../hooks";
+import { generatePartition } from "../../utils/generators";
 import { sleep } from "../../utils/sleep";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 const DogForSyncSchema = {
   name: "Dog",
@@ -33,22 +32,9 @@ const DogForSyncSchema = {
   },
 };
 
-async function getRegisteredEmailPassCredentials(app: Realm.App<any, any>) {
-  if (!app) {
-    throw new Error("No app supplied to 'getRegisteredEmailPassCredentials'");
-  }
-
-  const email = randomVerifiableEmail();
-  const password = "test1234567890";
-  // Create the user (see note in 'randomVerifiableEmail')
-  await app.emailPasswordAuth.registerUser({ email, password });
-
-  return Realm.Credentials.emailPassword(email, password);
-}
-
 describe("OpenBehaviour", function () {
   this.longTimeout();
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().emailPasswordAuth().partitionBasedSync());
+  appBefore();
   afterEach(() => Realm.clearTestState());
 
   it("static references are defined", () => {
@@ -60,16 +46,16 @@ describe("OpenBehaviour", function () {
   });
 
   it("open synced realm with localRealmBehaviour", async function (this: AppContext) {
+    const partition = generatePartition();
     // NOTE: this test no longer runs with a logged out user.
     // Reason: Error: User is no longer valid.
 
-    const partitionValue = generatePartition();
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
+    const user = await this.app.logIn(adminCredentials());
     const config = {
       schema: [],
       sync: {
         user,
-        partitionValue,
+        partition,
         newRealmFileBehavior: Realm.App.Sync.openLocalRealmBehavior,
       },
     };
@@ -82,17 +68,17 @@ describe("OpenBehaviour", function () {
   });
 
   it("reopening synced realm with localRealmBehaviour", async function (this: AppContext) {
+    const partition = generatePartition();
     // NOTE: this test no longer runs with a logged out user.
     // Reason: Error: User is no longer valid.
 
-    const partitionValue = generatePartition();
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
+    const user = await this.app.logIn(adminCredentials());
 
     const config = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         newRealmFileBehavior: Realm.App.Sync.openLocalRealmBehavior,
       },
     };
@@ -109,7 +95,7 @@ describe("OpenBehaviour", function () {
       schema: [DogForSyncSchema],
       sync: {
         user: user as Realm.User,
-        partitionValue,
+        partition,
         existingRealmFileBehavior: { type: "openImmediately" },
       },
     };
@@ -120,14 +106,14 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening new synced realm with downloadBeforeOpen set", async function (this: AppContext) {
-    const partitionValue = generatePartition();
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     const config: Realm.Configuration = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         //@ts-expect-error TYPEBUG: cannot access const enum at runtime
         _sessionStopPolicy: "immediately",
         newRealmFileBehavior: { type: "downloadBeforeOpen" },
@@ -140,12 +126,12 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening existing synced realm with downloadBeforeOpen set", async function (this: AppContext) {
+    const partition = generatePartition();
     // 1. Open empty Realm
     // 2. Close Realm
     // 3. Let other user upload changes to the Realm on the server.
     // 4. Re-open empty Realm with `existingRealmFileBehavior = syncWhenOpen`
-    const partitionValue = generatePartition();
-    const returningUserCredentials = await getRegisteredEmailPassCredentials(this.app);
+    const returningUserCredentials = adminCredentials();
     {
       // Ensure empty realm file exists
       const user = await this.app.logIn(returningUserCredentials);
@@ -153,7 +139,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -161,13 +147,13 @@ describe("OpenBehaviour", function () {
       await Realm.open(config);
     }
     {
-      // Update realm with different (anonymous) user
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      // Update realm with a different user
+      const user = await this.app.logIn(adminCredentials(1));
       const config: Realm.Configuration = {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -185,7 +171,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
           existingRealmFileBehavior: { type: "downloadBeforeOpen" },
@@ -198,14 +184,14 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening new synced realm with downloadBeforeOpen set throws on timeout", async function (this: AppContext) {
-    const partitionValue = generatePartition();
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     const config: Realm.Configuration = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         //@ts-expect-error TYPEBUG: cannot access const enum at runtime
         _sessionStopPolicy: "immediately",
         newRealmFileBehavior: {
@@ -225,8 +211,8 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening existing synced realm with downloadBeforeOpen set throws on timeout", async function (this: AppContext) {
-    const partitionValue = generatePartition();
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     {
       // Ensure the file exists for "user"
@@ -234,7 +220,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -249,7 +235,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
           existingRealmFileBehavior: {
@@ -272,20 +258,19 @@ describe("OpenBehaviour", function () {
   });
 
   it.skip("timeout when opening new synced realm with downloadBeforeOpen and openLocal set opens an empty local realm.", async function (this: AppContext) {
+    const partition = generatePartition();
     // 1. Add data to server Realm from User 1
     // 2. Open Realm with User 2
     // 3. Timeout and check that the returned Realm is empty.
 
-    const partitionValue = generatePartition();
-
     {
       // Add data to the realm with a different user
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials(1));
       const config: Realm.Configuration = {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -305,12 +290,12 @@ describe("OpenBehaviour", function () {
 
     {
       // Reopen with impossible "timeOut" and test that "timeOutBehavior" holds true.
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials());
       const config: Realm.Configuration = {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
           newRealmFileBehavior: {
@@ -330,13 +315,13 @@ describe("OpenBehaviour", function () {
   });
 
   it.skip("timeout when opening an existing synced realm with downloadBeforeOpen and openLocal set opens an empty local realm.", async function (this: AppContext) {
+    const partition = generatePartition();
     // 1. Open empty Realm
     // 2. Close Realm
     // 3. Let other user upload changes to the Realm on the server.
     // 4. Re-open empty Realm with timeOut and localOpen, Realm should still be empty.
 
-    const partitionValue = generatePartition();
-    const returningUserCredentials = await getRegisteredEmailPassCredentials(this.app);
+    const returningUserCredentials = adminCredentials();
 
     {
       // Ensure a realm file exists for the returning user
@@ -345,7 +330,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -359,12 +344,12 @@ describe("OpenBehaviour", function () {
 
     {
       // Add data to the realm with a different user
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials(1));
       const config: Realm.Configuration = {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -389,7 +374,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
           existingRealmFileBehavior: {
@@ -409,6 +394,7 @@ describe("OpenBehaviour", function () {
   });
 
   it("timeout when opening synced realm with downloadBeforeOpen and openLocal set opens a local realm.", async function (this: AppContext) {
+    const partition = generatePartition();
     // This is a regression test for the following issue:
     // https://github.com/realm/realm-js/issues/4453
     // If one were to logout before the openLocalRealm timeout
@@ -419,9 +405,7 @@ describe("OpenBehaviour", function () {
     // 3. Logout User and run timeout
     // 4. It should not crash
 
-    const partitionValue = generatePartition();
-
-    const returningUserCredentials = await getRegisteredEmailPassCredentials(this.app);
+    const returningUserCredentials = adminCredentials();
 
     {
       // Add data to the realm with a different user
@@ -430,7 +414,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           //@ts-expect-error TYPEBUG: cannot access const enum at runtime
           _sessionStopPolicy: "immediately",
         },
@@ -454,7 +438,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           existingRealmFileBehavior: {
             type: OpenRealmBehaviorType.DownloadBeforeOpen,
             timeOut: 1000,
@@ -472,14 +456,14 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening realm inside canceled promise", async function (this: AppContext) {
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
-    const partitionValue = generatePartition();
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     const config: Realm.Configuration = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         //@ts-expect-error TYPEBUG: cannot access const enum at runtime
         _sessionStopPolicy: "immediately",
         newRealmFileBehavior: { type: "downloadBeforeOpen" },
@@ -506,15 +490,15 @@ describe("OpenBehaviour", function () {
   });
 
   it("canceling promise with multiple realm.open calls active", async function (this: AppContext) {
+    const partition = generatePartition();
     this.retries(3);
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
-    const partitionValue = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     const config: Realm.Configuration = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         //@ts-expect-error TYPEBUG: cannot access const enum at runtime
         _sessionStopPolicy: "immediately",
         newRealmFileBehavior: { type: "downloadBeforeOpen" },
@@ -529,14 +513,14 @@ describe("OpenBehaviour", function () {
   });
 
   it("progress-listener should not fire events on canceled realm.open", async function (this: AppContext) {
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
-    const partitionValue = generatePartition();
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     const config: Realm.Configuration = {
       schema: [DogForSyncSchema],
       sync: {
         user,
-        partitionValue,
+        partition,
         //@ts-expect-error TYPEBUG: cannot access const enum at runtime
         _sessionStopPolicy: "immediately",
         newRealmFileBehavior: { type: "downloadBeforeOpen" },
@@ -569,15 +553,15 @@ describe("OpenBehaviour", function () {
   });
 
   it("opening realm with invalid options throw", async function (this: AppContext) {
-    const user = await this.app.logIn(Realm.Credentials.anonymous());
-    const partitionValue = generatePartition();
+    const partition = generatePartition();
+    const user = await this.app.logIn(adminCredentials());
 
     await expect(() =>
       Realm.open({
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           _sessionStopPolicy: "immediately",
           newRealmFileBehavior: { type: "foo" },
         },
@@ -589,7 +573,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           _sessionStopPolicy: "immediately",
           newRealmFileBehavior: { type: OpenRealmBehaviorType.OpenImmediately, timeOutBehavior: "foo" },
         },
@@ -601,7 +585,7 @@ describe("OpenBehaviour", function () {
         schema: [DogForSyncSchema],
         sync: {
           user,
-          partitionValue,
+          partition,
           _sessionStopPolicy: "immediately",
           newRealmFileBehavior: { type: OpenRealmBehaviorType.OpenImmediately, timeOut: "bar" },
         },

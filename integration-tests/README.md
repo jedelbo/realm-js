@@ -33,6 +33,23 @@ npx lerna bootstrap
 It's advised to have two terminals open, one occasionally running `npm run build-changes` (from the project root directory) when changes are made to the C++ source-code of Realm JS and another running `npm start` (from the `./tests` directory) to continuously run the integration tests when code change.
 The tests will re-run when the test suite changes and it has Realm JS installed as a symbolic link and will therefore run the latest Realm JS javascript code when the tests run. To reload the native module, you will however need to kill and restart the process running in the second terminal.
 
+## The sync server
+
+The sync tests run against a `realm-token-issuer` and a `realm-sync-server` from the Realm Core fork this SDK is built from.
+The test harness ([tests/scripts/with-sync-server.ts](./tests/scripts/with-sync-server.ts)) starts both when `REALM_CORE_BUILD_DIR` points at a CMake build directory of that fork, in which the `RealmTokenIssuer` and `RealmSyncServer` targets are built:
+
+```bash
+REALM_CORE_BUILD_DIR=~/realm-core/build npm test --prefix ./tests
+```
+
+The servers listen on free loopback ports and keep their files in a temporary directory, which is deleted when the tests pass.
+Set `REALM_KEEP_SYNC_SERVER_FILES=1` to keep it, for example to read the servers' logs.
+The harness adds the users in [sync-server-users.ts](./tests/src/utils/sync-server-users.ts) with a random password, grants them their apps, and passes the issuer's URL and the password to the tests as the `baseUrl` and `syncPassword` context variables.
+
+Without `REALM_CORE_BUILD_DIR`, the tests needing a server are skipped.
+The flexible sync tests are skipped unless the `flexibleSync` context variable is set, since `realm-sync-server` only does partition based sync.
+The sync server holds one Realm per app, at `/<app id>`: `appBefore` gives each suite's app a new id, so each suite syncs a Realm of its own, which its tests share.
+
 ## Running the tests across all environments
 
 With this directory (`./integration-tests`) as working directory, run:
@@ -74,16 +91,14 @@ To set context variables, simply set the environment variable (seperate multiple
 See all valid context variables in the `Environment` type declared in [typings.d.ts](./tests/src/typings.d.ts).
 
 Examples of context variables used:
-- `missingServer`: Skip tests that require a running BaaS server.
+- `missingServer`: Skip tests that require a sync server (without printing a warning about it).
 - `performance`: Disabled skipping of the "Performance tests" suite.
 - `integration=false`: Skip the integration test (which performance tests are not considered a part of).
-- `preserveAppAfterRun`: Skip deleting the Realm app after the test run
 - `defaultLogLevel=all`: Set the default log level to help debugging realm core issues.
 - `syncLogLevel=all`: Set the sync client log level to help debugging sync client issues.
-- `reuseApp=true`: Instructs the app importer to reuse and reconfigure a single app. Defaults to `false`.
-- `baseUrl=https://localhost:9090`: Set the base URL used when connecting the the server.
-- `mongodbClusterName=Cluster0`: Set the name of the cluster, used when setting up the "mongodb-atlas" service on imported apps.
-- `mongodbServiceType`: Set the type of mongodb service, used when importing. Defaults to `mongodb` or `mongodb-atlas` if `mongodbClusterName` is set.
+- `baseUrl=http://127.0.0.1:8080`: The URL of the token issuer to run the sync tests against. Set by the test harness when it starts the servers.
+- `syncPassword=...`: The password of the test users. Set by the test harness.
+- `flexibleSync`: Run the flexible sync tests, against a server which supports flexible sync.
 
 As an example, to iterate on the performence tests, run the `./tests` (on Node.js) skipping tests that require a server as well as the integration tests and enable performance tests:
 
@@ -99,12 +114,12 @@ When debugging an error happening only on a specific environment, it's useful to
 
 In order to debug the tests with `lldb` attached to debug C++, you can use the VS Code launch configuration `LLDB Debug Integration Tests`.
 
-This bypasses the usual startup script (as this spawns a child process for the tests, which stops `lldb` working), so you need to have the app importer running separately when doing this: `npm run app-importer` from the `integration-tests/tests` directory.
+This bypasses the usual startup script (as this spawns a child process for the tests, which stops `lldb` working), so the sync tests are skipped unless you start the servers yourself and pass `baseUrl` and `syncPassword` in `CONTEXT`.
 
 ### Environment variables
 
-// TODO: Provide an explanation of the environment variables.
-// In particular `MOCHA_REMOTE_CONTEXT=missingServer` to run tests without a test server.
+- `REALM_CORE_BUILD_DIR`: Where the test harness finds `realm-token-issuer` and `realm-sync-server` (see [The sync server](#the-sync-server)).
+- `REALM_KEEP_SYNC_SERVER_FILES`: Keep the servers' temporary directory after the tests.
 
 ---
 
@@ -116,7 +131,6 @@ This directory of the repository contains three sub-directories:
   - [Node.js](./environments/node/README.md)
   - [React Native](./environments/react-native/README.md)
   - [Electron](./environments/electron/README.md)
-- [./realm-apps](./realm-apps): A directory of importable app configurations made available to the tests.
 
 ### Working accross test environments
 
@@ -148,13 +162,14 @@ Because we want our tests to run in many environments, we've a limited runtime a
 ### Hooks
 
 The test suite implements a couple of reusable hooks (located in `./src/hooks`) in an attempt to keep the tests DRY.
-If a test needs to use a Atlas App Services App, authenticate a user or open a Realm, as part of the setup for the test, consider using these hooks.
+If a test needs an App, an authenticated user or an open Realm, as part of the setup for the test, consider using these hooks.
+`appBefore` skips the suite when there is no sync server; pass `{ flexibleSync: true }` as its second argument when the suite needs flexible sync.
 
 The hooks store their output on the Mocha context (available through `this` of tests - declared using `it`). You need to pass a regular function (not an arrow function) as callback when declaring the test access the values on the context. Since test suites (declared using `describe`) doesn't have a Mocha context, the hooks can't be used to store something, which the suite can access.
 
 ```typescript
 describe("opening a synced Realm", () => {
-  importAppBefore(buildAppConfig("with-db").mongodbService());
+  appBefore();
   authenticateUserBefore();
   openRealmBefore({
     schema: [
@@ -169,7 +184,7 @@ describe("opening a synced Realm", () => {
     ],
   });
 
-  it("imports an app, authenticates and opens a synced Realm", function (this: Mocha.Context &
+  it("creates an app, authenticates and opens a synced Realm", function (this: Mocha.Context &
     AppContext &
     UserContext &
     RealmContext) {

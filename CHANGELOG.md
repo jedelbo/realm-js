@@ -1,3 +1,30 @@
+## vNext (TBD)
+
+### Enhancements
+* `App` logs in at a self-hosted `realm-token-issuer` and syncs with the `realm-sync-server` it points to, without Atlas App Services. `baseUrl` is the issuer's URL, and the issuer tells the app where the sync server is. Log in with `Credentials.usernamePassword(username, password)`. Access tokens are renewed with the refresh token, and `user.logOut()` revokes it.
+* The sync server holds the Realms of an app below the app's path, `"/<appId>"` unless the issuer maps the app elsewhere. The issuer lets a user log in only to the apps they have been granted, and otherwise rejects the login with `access_denied`.
+* `sync.partition` picks the Realm of the app to synchronize: `{ user, partition: "teams/red" }` syncs `"<app path>/teams/red"`. It defaults to `"default"`. Users who open the same partition share its data, and each partition is a separate Realm, with its own schema. A partition is one or more `/`-separated segments of `A-Z a-z 0-9 . _ -`, at most 128 characters; an invalid one throws when the Realm is opened. `SyncSession.config.partition` gives it back, and `Sync.getSyncSession(user, partition)` finds the session of a partition.
+
+### Fixed
+* None
+
+### Breaking changes
+* `AppConfiguration.baseUrl` is required. `new App(id)`, `App.get(id)` and `App.getApp(id)` are removed; use `new App({ id, baseUrl })`. The deprecated `AppConfiguration.app` is removed.
+* `Credentials.usernamePassword()` replaces `Credentials.emailPassword()`. The other credentials (`anonymous`, `apiKey`, `apple`, `facebook`, `google`, `jwt`, `function`) and `ProviderType` are removed.
+* Removed the APIs that only Atlas App Services offered: Atlas Functions (`user.functions`, `user.callFunction()`), the MongoDB client (`user.mongoClient()`, `Realm.MongoDB`, `Realm.Services`), `app.emailPasswordAuth`, `user.apiKeys` and `Realm.Auth`, push (`user.push()`), `user.linkCredentials()`, `app.deleteUser()`, and the user's `identities`, `providerType`, `profile`, `customData`, `refreshCustomData()` and `deviceId`.
+* `User` and `App` no longer take type parameters.
+* `sync.partitionValue` is replaced by `sync.partition`, a string that names the Realm below the app's path on the sync server, rather than a value the server matched in a field of the documents. Setting `partitionValue` throws. `Realm.App.Sync.PartitionValue` is removed, and the second argument of `Sync.getSyncSession()` is the partition.
+* A user's synced Realm is stored as `realm-sync/<appId>/<userId>/<partition>.realm`, with `/` in the partition percent-encoded, unless the configuration's `path` names another file. App's files (synced Realms, the metadata Realm, client reset backups) live in `realm-sync/<appId>/` instead of `mongodb-realm/<appId>/`, so files written by earlier versions are not found: users log in again and Realms are downloaded again.
+
+### Compatibility
+* React Native >= v0.71.4
+* Realm Studio v15.0.0.
+* File format: generates Realms with format v24 (reads and upgrades file format v10).
+
+### Internal
+* Realm Core is now a fork of v14.14.0 in which `App` talks to `realm-token-issuer`, and which adds `realm-token-issuer` and `realm-sync-server`.
+* The integration tests run against a `realm-token-issuer` and `realm-sync-server`, which the test harness starts when `REALM_CORE_BUILD_DIR` points at a build of the Core fork. The tests of removed APIs are deleted, and the flexible sync tests are skipped unless the `flexibleSync` context variable is set.
+
 ## 12.15.0 (2025-08-11)
 
 ### Enhancements

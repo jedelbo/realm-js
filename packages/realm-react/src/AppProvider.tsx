@@ -50,7 +50,7 @@ const AuthOperationProvider: React.FC<AuthOperationProps> = ({ children }) => {
 };
 
 /** Mutually exclusive props for the AppProvider component when using a {@link Realm.AppConfiguration} */
-type AppProviderWithConfigurationProps = Omit<Realm.AppConfiguration, "app"> & {
+type AppProviderWithConfigurationProps = Realm.AppConfiguration & {
   /**
    * A ref to the App instance. This is useful if you need to access the App
    * instance outside of a component that uses the App hooks.
@@ -86,14 +86,14 @@ type DynamicAppProviderProps = DynamicAppProviderWithAppProps | DynamicAppProvid
 /**
  * React component providing a Realm App instance on the context for the
  * sync hooks to use. An `AppProvider` is required for an app to use the hooks.
- * @param props - Either the {@link Realm.AppConfiguration} for App Services passed as props **or** the {@link Realm.App} passed through the `app` prop.
+ * @param props - Either the {@link Realm.AppConfiguration} (token issuer URL and app ID) passed as props **or** the {@link Realm.App} passed through the `app` prop.
  * @param appRef - Provides a ref to the app instance, which can be used to access the app instance outside of the React component tree. **Not available when using the `app` prop**.
  */
 export function AppProvider(props: DynamicAppProviderProps): React.ReactNode;
 /**
  * React component providing a Realm App instance on the context for the
  * sync hooks to use. An `AppProvider` is required for an app to use the hooks.
- * @param props - The {@link Realm.AppConfiguration} for App Services, passed as props.
+ * @param props - The {@link Realm.AppConfiguration} (token issuer URL and app ID), passed as props.
  * @param appRef - A ref to the app instance, which can be used to access the app instance outside of the React component tree.
  */
 export function AppProvider(props: DynamicAppProviderWithConfigurationProps): React.ReactNode;
@@ -167,16 +167,13 @@ function AppProviderWithConfiguration({
  * Hook to access the current {@link Realm.App} from the {@link AppProvider} context.
  * @throws if an AppProvider does not exist in the component’s ancestors
  */
-export const useApp = <
-  FunctionsFactoryType extends Realm.DefaultFunctionsFactory,
-  CustomDataType extends Record<string, unknown>,
->(): Realm.App<FunctionsFactoryType, CustomDataType> => {
+export const useApp = (): Realm.App => {
   const app = useContext(AppContext);
 
   if (!app) {
     throw new Error("No app found. Did you forget to wrap your component in an <AppProvider>?");
   }
-  return app as Realm.App<FunctionsFactoryType, CustomDataType>;
+  return app;
 };
 
 export const useAuthResult = () => {

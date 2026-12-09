@@ -63,10 +63,8 @@ declare global {
 
     export import Object = ns.RealmObject;
     export import App = ns.App;
-    export import Auth = ns.Auth;
     export import BSON = ns.BSON;
     export import Types = ns.Types;
-    export import Services = ns.Services;
 
     export import index = ns.index;
     export import mapTo = ns.mapTo;
@@ -79,11 +77,9 @@ declare global {
     export import AnyRealmObject = ns.AnyRealmObject;
     export import AnyResults = ns.AnyResults;
     export import AnyUser = ns.AnyUser;
-    export import ApiKey = ns.ApiKey;
     export import AppChangeCallback = ns.AppChangeCallback;
     export import AssertionError = ns.AssertionError;
     export import AppConfiguration = ns.AppConfiguration;
-    export import AppServicesFunction = ns.AppServicesFunction;
     export import BaseConfiguration = ns.BaseConfiguration;
     export import BaseObjectSchema = ns.BaseObjectSchema;
     export import BaseSyncConfiguration = ns.BaseSyncConfiguration;
@@ -113,8 +109,6 @@ declare global {
     export import ConnectionNotificationCallback = ns.ConnectionNotificationCallback;
     export import ConnectionState = ns.ConnectionState;
     export import Credentials = ns.Credentials;
-    export import DefaultFunctionsFactory = ns.DefaultFunctionsFactory;
-    export import DefaultUserProfileData = ns.DefaultUserProfileData;
     export import Dictionary = ns.Dictionary;
     export import DictionaryChangeCallback = ns.DictionaryChangeCallback;
     export import DictionaryChangeSet = ns.DictionaryChangeSet;
@@ -129,7 +123,6 @@ declare global {
     export import IndexedType = ns.IndexedType;
     export import InitialSubscriptions = ns.InitialSubscriptions;
     export import List = ns.List;
-    export import LocalAppConfiguration = ns.LocalAppConfiguration;
     export import Logger = ns.Logger;
     export import LoggerCallback = ns.LoggerCallback;
     export import MapToDecorator = ns.MapToDecorator;
@@ -138,8 +131,6 @@ declare global {
     export import MigrationCallback = ns.MigrationCallback;
     export import MigrationOptions = ns.MigrationOptions;
     export import Mixed = ns.Types.Mixed;
-    export import MongoDB = ns.MongoDB;
-    export import MongoDBService = ns.MongoDBService;
     export import NumericLogLevel = ns.NumericLogLevel;
     export import ObjectChangeCallback = ns.ObjectChangeCallback;
     export import ObjectChangeSet = ns.ObjectChangeSet;
@@ -162,7 +153,6 @@ declare global {
     export import PropertySchemaShorthand = ns.PropertySchemaShorthand;
     export import PropertySchemaStrict = ns.PropertySchemaStrict;
     export import PropertyTypeName = ns.PropertyTypeName;
-    export import ProviderType = ns.ProviderType;
     export import ProxyType = ns.ProxyType;
     export import RealmEvent = ns.RealmEvent;
     export import RealmEventName = ns.RealmEventName;
@@ -171,7 +161,6 @@ declare global {
     export import RelationshipPropertyTypeName = ns.RelationshipPropertyTypeName;
     export import Results = ns.Results;
     export import SchemaParseError = ns.SchemaParseError;
-    export import SecretApiKey = ns.SecretApiKey;
     export import SessionState = ns.SessionState;
     export import SessionStopPolicy = ns.SessionStopPolicy;
     export import Set = ns.RealmSet;
@@ -188,15 +177,10 @@ declare global {
     export import UpdateMode = ns.UpdateMode;
     export import User = ns.User;
     export import UserChangeCallback = ns.UserChangeCallback;
-    export import UserIdentity = ns.UserIdentity;
     export import UserState = ns.UserState;
     export import WaitForSync = ns.WaitForSync;
-    export import WatchOptionsFilter = ns.WatchOptionsFilter;
-    export import WatchOptionsIds = ns.WatchOptionsIds;
 
     // Deprecated exports below
-    /** @deprecated Will be removed in v13.0.0. Please use {@link ns.AppServicesFunction | AppServicesFunction} */
-    export import RealmFunction = ns.AppServicesFunction;
     /** @deprecated Will be removed in v13.0.0. Please use {@link ns.CanonicalPropertySchema | CanonicalPropertySchema} */
     export import CanonicalObjectSchemaProperty = ns.CanonicalPropertySchema;
     /** @deprecated Will be removed in v13.0.0. Please use {@link ns.ClientResetRecoverUnsyncedChangesConfiguration | ClientResetRecoverUnsyncedChangesConfiguration} */
@@ -209,7 +193,5 @@ declare global {
     export import PropertyType = ns.PropertyTypeName;
     /** @deprecated Use the another {@link ns.ClientResetMode | ClientResetMode} than {@link ns.ClientResetMode.Manual | ClientResetMode.Manual}. */
     export import ClientResetError = ns.ClientResetError;
-    /** @deprecated See https://www.mongodb.com/docs/atlas/app-services/reference/push-notifications/ */
-    export import PushClient = ns.PushClient;
   }
 }

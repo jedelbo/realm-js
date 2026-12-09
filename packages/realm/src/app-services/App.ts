@@ -22,17 +22,13 @@ import { binding } from "../binding";
 import { assert } from "../assert";
 import { injectIndirect } from "../indirect";
 import type { BaseConfiguration } from "../Configuration";
-import type { DefaultObject } from "../schema";
 import { Listeners } from "../Listeners";
 import { deviceInfo, fs } from "../platform";
 import { type AnyUser, User } from "./User";
 import type { Credentials } from "./Credentials";
-import type { DefaultFunctionsFactory } from "./FunctionsFactory";
-import { EmailPasswordAuth } from "./EmailPasswordAuth";
 import { createNetworkTransport } from "./NetworkTransport";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type AnyApp = App<any, any>;
+export type AnyApp = App;
 
 /**
  * Persistence modes for metadata.
@@ -105,24 +101,18 @@ export function fromBindingMetadataModeToMetaDataMode(arg: binding.MetadataMode)
  */
 export type AppConfiguration = {
   /**
-   * The Realm App ID
+   * An ID for the app. Apps are cached by ID and base URL, and the ID names
+   * the directory that synced Realms and the user metadata are stored in.
    * @since v10.0.0
    */
   id: string;
 
   /**
-   * An optional URL to use as a prefix when sending requests to the Atlas App Services server.
-   * @since v10.0.0
+   * The URL of the token issuer (`realm-token-issuer serve`), e.g.
+   * `"http://127.0.0.1:8080"` or `"https://auth.example.com"`. Users log in
+   * there, and the issuer tells the app where the sync server is.
    */
-  baseUrl?: string;
-
-  /**
-   * @deprecated No longer used by Atlas Device Sync. It will be removed from in future SDK releases.
-   * This describes the local app, sent to the server when a user authenticates.
-   * Specifying this will enable the server to respond differently to specific versions of specific apps.
-   * @since v10.0.0
-   */
-  app?: LocalAppConfiguration;
+  baseUrl: string;
 
   /**
    * The timeout for requests (in milliseconds)
@@ -155,69 +145,22 @@ export type AppConfiguration = {
   fetch?: AnyFetch;
 };
 
-/**
- * @deprecated No longer used by Atlas Device Sync. It will be removed in future SDK releases and should not be used.
- * This describes the local app, sent to the server when a user authenticates.
- */
-export type LocalAppConfiguration = {
-  /**
-   * The name / ID of the local app.
-   * Note: This should be the name or a bundle ID of your app, not the Atlas App Services application.
-   */
-  name?: string;
-
-  /**
-   * The version of the local app.
-   */
-  version?: string;
-};
-
 export type AppChangeCallback = () => void;
 
 type AppListenerToken = binding.AppSubscriptionToken;
 
 /**
- * The class represents an Atlas App Services Application.
+ * An app that logs users in at a token issuer (`realm-token-issuer`) and
+ * syncs their Realms with the sync server (`realm-sync-server`) that the
+ * issuer points to.
  *
  * ```js
- * const app = new App({ id: "my-app-qwert" });
+ * const app = new App({ id: "notes", baseUrl: "http://127.0.0.1:8080" });
+ * const user = await app.logIn(Credentials.usernamePassword("alice", password));
  * ```
  */
-export class App<
-  FunctionsFactoryType extends DefaultFunctionsFactory = DefaultFunctionsFactory,
-  CustomDataType extends DefaultObject = DefaultObject,
-> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private static appById = new Map<string, binding.WeakRef<AnyApp>>();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+export class App {
   private static appByUserId = new Map<string, binding.WeakRef<AnyApp>>();
-
-  /**
-   * Get or create a singleton Realm App from an ID.
-   * Calling this function multiple times with the same ID will return the same instance.
-   * @deprecated Use {@link App.get}.
-   * @param id - The Realm App ID visible from the Atlas App Services UI or a configuration.
-   * @returns The Realm App instance.
-   */
-  public static getApp(id: string): App {
-    return this.get(id);
-  }
-
-  /**
-   * Get or create a singleton Realm App from an ID.
-   * Calling this function multiple times with the same ID will return the same instance.
-   * @param id - The Realm App ID visible from the Atlas App Services UI or a configuration.
-   * @returns The Realm App instance.
-   */
-  public static get(id: string): App {
-    const cachedApp = App.appById.get(id)?.deref();
-    if (cachedApp) {
-      return cachedApp;
-    }
-    const newApp = new App(id);
-    App.appById.set(id, new binding.WeakRef(newApp));
-    return newApp;
-  }
 
   /** @internal */
   public static deviceInfo = deviceInfo.create();
@@ -251,24 +194,17 @@ export class App<
   });
 
   /**
-   * Constructs a new {@link App} instance, used to connect to an Atlas App Services App.
-   * @param id - A string app ID.
-   * @throws an {@link Error} If no {@link id} is provided.
-   */
-  constructor(id: string);
-
-  /**
-   * Constructs a new {@link App} instance, used to connect to an Atlas App Services App.
+   * Constructs a new {@link App} instance, used to log in at a token issuer.
    * @param config - The configuration of the app.
-   * @throws an {@link Error} If no {@link AppConfiguration.id | app id} is provided.
+   * @throws an {@link Error} If no {@link AppConfiguration.id | app id} or
+   * {@link AppConfiguration.baseUrl | base URL} is provided.
    */
-  constructor(config: AppConfiguration);
-
-  constructor(configOrId: AppConfiguration | string) {
-    const config: AppConfiguration = typeof configOrId === "string" ? { id: configOrId } : configOrId;
+  constructor(config: AppConfiguration) {
     assert.object(config, "config");
-    const { id, baseUrl, timeout, multiplexSessions = true, baseFilePath, metadata, fetch, app } = config;
+    const { id, baseUrl, timeout, multiplexSessions = true, baseFilePath, metadata, fetch } = config;
     assert.string(id, "id");
+    assert.string(baseUrl, "baseUrl");
+    assert(baseUrl.length > 0, "Expected 'baseUrl' to be the URL of the token issuer.");
     if (timeout !== undefined) {
       assert.number(timeout, "timeout");
     }
@@ -286,19 +222,10 @@ export class App<
       assert.function(fetch, "fetch");
     }
 
-    // TODO: Delete this warning once the app field has been removed from the SDK.
-    if (app !== undefined) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        `The "app" field in the App.Configuration is no longer used by Atlas Device Sync. It will be removed in future SDK releases and should not be used.`,
-      );
-    }
-
-    fs.ensureDirectoryForFile(fs.joinPaths(baseFilePath || fs.getDefaultDirectoryPath(), "mongodb-realm"));
+    fs.ensureDirectoryForFile(fs.joinPaths(baseFilePath || fs.getDefaultDirectoryPath(), "realm-sync"));
     // TODO: This used getSharedApp in the legacy SDK, but it's failing AppTests
     this.internal = binding.App.getApp(binding.AppCacheMode.Enabled, {
       appId: id,
-      deviceInfo: App.deviceInfo,
       transport: createNetworkTransport(fetch),
       baseUrl,
       defaultRequestTimeoutMs: timeout ? binding.Int64.numToInt(timeout) : undefined,
@@ -320,31 +247,21 @@ export class App<
   }
 
   /**
-   * Log in a user.
-   * @param credentials - A credentials object describing the type of authentication provider and its parameters.
+   * Log in a user at the token issuer.
+   * @param credentials - The user's username and password, from {@link Credentials.usernamePassword}.
    * @returns A promise that resolves to the logged in {@link User}.
    * @throws An {@link Error} if the login failed.
    */
-  public async logIn(credentials: Credentials): Promise<User<FunctionsFactoryType, CustomDataType>> {
+  public async logIn(credentials: Credentials): Promise<User> {
     const userInternal = await this.internal.logInWithCredentials(credentials.internal);
     return User.get(userInternal, this);
-  }
-
-  /**
-   * Perform operations related to the email/password auth provider.
-   * @returns An instance of the email password authentication provider.
-   */
-  public get emailPasswordAuth(): EmailPasswordAuth {
-    // TODO: Add memoization
-    const internal = this.internal.usernamePasswordProviderClient();
-    return new EmailPasswordAuth(internal);
   }
 
   /**
    * The last user to log in or being switched to.
    * @returns A {@link User} object representing the currently logged in user. If no user is logged in, `null` is returned.
    */
-  public get currentUser(): User<FunctionsFactoryType, CustomDataType> | null {
+  public get currentUser(): User | null {
     const currentUser = this.internal.currentUser;
     return currentUser ? User.get(currentUser, this) : null;
   }
@@ -353,7 +270,7 @@ export class App<
    * All users that have logged into the device and have not been removed.
    * @returns A mapping from user ID to user.
    */
-  public get allUsers(): Readonly<Record<string, User<FunctionsFactoryType, CustomDataType>>> {
+  public get allUsers(): Readonly<Record<string, User>> {
     return Object.fromEntries(this.internal.allUsers.map((user) => [user.userId, User.get(user, this)]));
   }
 
@@ -375,17 +292,8 @@ export class App<
   }
 
   /**
-   * Delete the user.
-   * NOTE: This irrecoverably deletes the user from the device as well as the server!
-   * @returns A promise that resolves once the user has been deleted.
-   */
-  public async deleteUser(user: AnyUser): Promise<void> {
-    await this.internal.deleteUser(user.internal);
-  }
-
-  /**
    * Adds a listener that will be fired on various user events.
-   * This includes login, logout, switching users, linking users and refreshing custom data.
+   * This includes login, logout and switching users.
    * @param callback - A callback function that will be called when the event occurs.
    */
   public addListener(callback: AppChangeCallback): void {
@@ -416,8 +324,7 @@ import { Sync as SyncNS } from "./Sync";
 // eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace App {
   /**
-   * All credentials available for authentication.
-   * @see https://www.mongodb.com/docs/atlas/app-services/authentication/
+   * Credentials for logging in at the token issuer.
    */
   export type Credentials = CredentialsNS.Credentials;
   export import Sync = SyncNS;

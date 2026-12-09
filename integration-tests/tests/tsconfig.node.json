@@ -17,7 +17,8 @@
   },
   "include": [
     "src/typings.d.ts",
-    "src/node/**/*.ts"
+    "src/node/**/*.ts",
+    "scripts/**/*.ts"
   ],
   "references": [
 		{ "path": "./tsconfig.common.json" }

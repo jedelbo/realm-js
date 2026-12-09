@@ -17,12 +17,11 @@
 ////////////////////////////////////////////////////////////////////////////
 import { expect } from "chai";
 import Realm from "realm";
-import { authenticateUserBefore, importAppBefore, openRealmBefore } from "../../hooks";
+import { authenticateUserBefore, appBefore, openRealmBefore } from "../../hooks";
 import { itUploadsDeletesAndDownloads } from "./upload-delete-download";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 describe("Type roundtrip of UUID object", () => {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+  appBefore();
   authenticateUserBefore();
   const { UUID } = Realm.BSON;
 
@@ -46,7 +45,7 @@ describe("Type roundtrip of UUID object", () => {
 
   openRealmBefore({
     schema: [UUIDObject],
-    sync: { partitionValue: "uuid-test" },
+    sync: {},
   });
 
   const uuidTestArray = [

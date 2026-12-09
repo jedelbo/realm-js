@@ -19,9 +19,8 @@
 import { expect } from "chai";
 import Realm, { BSON, Mixed, ObjectSchema } from "realm";
 
-import { importAppBefore, authenticateUserBefore, openRealmBefore } from "../../hooks";
+import { appBefore, authenticateUserBefore, openRealmBefore } from "../../hooks";
 import { itUploadsDeletesAndDownloads } from "./upload-delete-download";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 /**
  * A function type that generates values to inserted and expected values used with the default tester.
@@ -224,7 +223,7 @@ function describeRoundtrip({
   describe(`roundtrip of '${typeName}'`, () => {
     openRealmBefore({
       schema: [MixedClass],
-      sync: useFlexibleSync ? { flexible: true } : { partitionValue: "mixed-test" },
+      sync: useFlexibleSync ? { flexible: true } : {},
     });
 
     it("writes", async function (this: RealmContext) {
@@ -392,13 +391,13 @@ function describeTypes(useFlexibleSync: boolean) {
 describe("mixed synced", () => {
   describe("partition-based sync roundtrip", function () {
     this.longTimeout();
-    importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+    appBefore();
     describeTypes(false);
   });
 
-  describe.skipIf(environment.skipFlexibleSync, "flexible sync roundtrip", function () {
+  describe("flexible sync roundtrip", function () {
     this.longTimeout();
-    importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+    appBefore({}, { flexibleSync: true });
     describeTypes(true);
   });
 });

@@ -4,11 +4,16 @@
 * None
 
 ### Enhancements
-* None
+* `useAuth().logInWithUsernamePassword({ username, password })` logs in at the app's token issuer (`realm-token-issuer`).
 
 ### Fixed
-* <How to hit and notice issue? what was the impact?> ([#????](https://github.com/realm/realm-js/issues/????), since v?.?.?)
 * None
+
+### Breaking changes
+* Follows `realm`, whose `App` now logs in at a self-hosted token issuer instead of Atlas App Services. `AppProvider` needs a `baseUrl`, the token issuer's URL.
+* Removed `useEmailPasswordAuth`, whose operations (register, confirm, password reset and so on) only Atlas App Services offered.
+* `useAuth` no longer has `logInWithAnonymous`, `logInWithApiKey`, `logInWithEmailPassword`, `logInWithJWT`, `logInWithGoogle`, `logInWithApple`, `logInWithFacebook` or `logInWithFunction`; use `logInWithUsernamePassword` or `logIn`. `AuthOperationName` lists only `LogIn`, `LogInWithUsernamePassword` and `LogOut`.
+* `useApp()` and `useUser()` no longer take type parameters.
 
 ### Compatibility
 * React Native >= v0.71.4

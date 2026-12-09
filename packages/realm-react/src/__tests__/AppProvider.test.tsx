@@ -54,7 +54,7 @@ describe("AppProvider", () => {
         return (
           <>
             <View testID="firstRealmProvider">
-              <AppProvider id={id}>
+              <AppProvider id={id} baseUrl="http://someurl">
                 <AppComponent />
               </AppProvider>
             </View>
@@ -91,7 +91,7 @@ describe("AppProvider", () => {
         return (
           <>
             <View testID="firstRealmProvider">
-              <AppProvider id={"testId"} appRef={appRef}>
+              <AppProvider id={"testId"} baseUrl="http://someurl" appRef={appRef}>
                 <AppComponent />
               </AppProvider>
             </View>
@@ -121,6 +121,7 @@ describe("AppProvider", () => {
       const differentAppInstanceId = "differentAppInstanceId";
       const app = new Realm.App({
         id: appInstanceId,
+        baseUrl: "http://someurl",
       });
 
       const AppComponent = () => {
@@ -140,7 +141,7 @@ describe("AppProvider", () => {
             <Button
               testID="changeId"
               title="change app id"
-              onPress={() => setCurrentApp(new Realm.App({ id: differentAppInstanceId }))}
+              onPress={() => setCurrentApp(new Realm.App({ id: differentAppInstanceId, baseUrl: "http://someurl" }))}
             />
           </>
         );
@@ -179,7 +180,7 @@ describe("AppProvider", () => {
     expect(() =>
       render(
         // @ts-expect-error The app and configuration props should be mutually exclusive
-        <AppProvider app={new Realm.App({ id: "test" })} id="invalid">
+        <AppProvider app={new Realm.App({ id: "test", baseUrl: "http://someurl" })} id="invalid">
           ...
         </AppProvider>,
       ),

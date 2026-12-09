@@ -17,15 +17,14 @@
 ////////////////////////////////////////////////////////////////////////////
 
 import Realm from "realm";
-import { importAppBefore } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { adminCredentials, appBefore } from "../../hooks";
 
 describe("Logging", () => {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().flexibleSync());
+  appBefore();
   afterEach(() => Realm.clearTestState());
 
   it("can set custom logging function", async function (this: AppContext) {
-    const credentials = Realm.Credentials.anonymous();
+    const credentials = adminCredentials();
 
     const logLevelStr = "info"; // "all", "trace", "debug", "detail", "info", "warn", "error", "fatal", "off"
     const logLevelNum = 4; // == "info", see index.d.ts, logger.hpp for definitions
@@ -42,7 +41,7 @@ describe("Logging", () => {
     });
 
     const user = await this.app.logIn(credentials);
-    await Realm.open({ sync: { user, flexible: true } });
+    await Realm.open({ sync: { user } });
     await promisedLog;
   });
 });

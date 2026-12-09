@@ -13,8 +13,8 @@
     "test": "wireit",
     "test:main": "wireit",
     "test:renderer": "wireit",
-    "test:ci:main": "mocha-remote --reporter mocha-github-actions-reporter --id main -- tsx runner.ts main",
-    "test:ci:renderer": "mocha-remote --reporter mocha-github-actions-reporter --id renderer -- tsx runner.ts renderer",
+    "test:ci:main": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter mocha-github-actions-reporter --id main -- tsx runner.ts main",
+    "test:ci:renderer": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter mocha-github-actions-reporter --id renderer -- tsx runner.ts renderer",
     "lint": "eslint .",
     "package": "electron-builder --dir"
   },
@@ -23,20 +23,30 @@
       "command": "npm run test:main && npm run test:renderer"
     },
     "test:main": {
-      "command": "mocha-remote --reporter @realm/mocha-reporter --id main -- tsx runner.ts main",
+      "command": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter @realm/mocha-reporter --id main -- tsx runner.ts main",
       "dependencies": [
         "../../../packages/realm:build:ts",
         "../../../packages/realm:build:node",
         "../../../packages/mocha-reporter:bundle"
-      ]
+      ],
+      "env": {
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
+      }
     },
     "test:renderer": {
-      "command": "mocha-remote --reporter @realm/mocha-reporter --id renderer -- tsx runner.ts renderer",
+      "command": "tsx ../../tests/scripts/with-sync-server.ts mocha-remote --reporter @realm/mocha-reporter --id renderer -- tsx runner.ts renderer",
       "dependencies": [
         "../../../packages/realm:build:ts",
         "../../../packages/realm:build:node",
         "../../../packages/mocha-reporter:bundle"
-      ]
+      ],
+      "env": {
+        "REALM_CORE_BUILD_DIR": {
+          "external": true
+        }
+      }
     }
   },
   "devDependencies": {
@@ -52,8 +62,7 @@
     "@electron/remote": "^2.1.2",
     "@realm/integration-tests": "*",
     "fs-extra": "^11.2.0",
-    "mocha-remote-client": "^1.12.3",
-    "@realm/app-importer": "*"
+    "mocha-remote-client": "^1.12.3"
   },
   "build": {
     "appId": "io.realm.realm-js.electron-tests",

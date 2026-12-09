@@ -19,11 +19,10 @@
 import { expect } from "chai";
 import Realm from "realm";
 
-import { authenticateUserBefore, importAppBefore } from "../../hooks";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { authenticateUserBefore, appBefore } from "../../hooks";
 
 describe("Realm.open on a sync Realm", () => {
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+  appBefore({}, { flexibleSync: true });
   authenticateUserBefore();
 
   it("fails gracefully when canceled while opening", async function (this: UserContext) {

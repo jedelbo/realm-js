@@ -18,9 +18,7 @@
 
 import Realm, { BSON } from "realm";
 import { expect } from "chai";
-import { importAppBefore } from "../../hooks";
-import { getRegisteredEmailPassCredentials } from "../../utils/credentials";
-import { buildAppConfig } from "../../utils/build-app-config";
+import { adminCredentials, appBefore } from "../../hooks";
 
 const DogForSyncSchema: Realm.ObjectSchema = {
   name: "Dog",
@@ -47,7 +45,7 @@ const PersonForSyncSchema: Realm.ObjectSchema = {
 };
 
 describe.skip("Realm conversions", async () => {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+  appBefore();
   afterEach(() => Realm.clearTestState());
 
   describe("converting between Realms", () => {
@@ -81,10 +79,9 @@ describe.skip("Realm conversions", async () => {
       let sync;
       let encryptionKey;
       if (testConfig.sync) {
-        const credentials = await getRegisteredEmailPassCredentials(context.app);
+        const credentials = adminCredentials();
         sync = {
           user: await context.app.logIn(credentials),
-          partitionValue: "foo",
           // @ts-expect-error This is an internal API
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         };
@@ -263,7 +260,7 @@ describe.skip("Realm conversions", async () => {
       };
 
       // user for flexible sync test
-      const credentials = await getRegisteredEmailPassCredentials(this.app);
+      const credentials = adminCredentials();
       const user = await this.app.logIn(credentials);
 
       /*

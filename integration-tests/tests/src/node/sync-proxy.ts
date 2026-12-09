@@ -24,11 +24,9 @@ import { URL } from "node:url";
 
 import { expect } from "chai";
 import Realm, { ProxyType } from "realm";
-import { importAppBefore } from "../hooks";
-import { buildAppConfig } from "../utils/build-app-config";
-import { generatePartition } from "../utils/generators";
+import { adminCredentials, appBefore } from "../hooks";
 
-function getSyncConfiguration(user: Realm.User, partition: string, addProxyConfig: boolean): Realm.Configuration {
+function getSyncConfiguration(user: Realm.User, addProxyConfig: boolean): Realm.Configuration {
   const realmConfig: Realm.Configuration = {
     schema: [
       {
@@ -38,13 +36,11 @@ function getSyncConfiguration(user: Realm.User, partition: string, addProxyConfi
           _id: "objectId",
           breed: "string?",
           name: "string",
-          partition: { type: "string", default: partition },
         },
       },
     ],
     sync: {
       user,
-      partitionValue: partition,
       proxyConfig: addProxyConfig
         ? {
             address: "127.0.0.1",
@@ -62,7 +58,7 @@ describe("Proxy support", function () {
   let proxyServer: http.Server;
   let nCalls = 0;
 
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync({ required: true }));
+  appBefore();
 
   beforeEach(() => {
     proxyServer = http.createServer((req, res) => {
@@ -100,9 +96,8 @@ describe("Proxy support", function () {
         process.env["HTTPS_PROXY"] = "http://127.0.0.1:9876";
       }
 
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
-      const partition = generatePartition();
-      const config = getSyncConfiguration(user, partition, useEnvVar);
+      const user = await this.app.logIn(adminCredentials());
+      const config = getSyncConfiguration(user, useEnvVar);
       const realm = await Realm.open(config);
       await realm.syncSession?.downloadAllServerChanges();
       realm.close();

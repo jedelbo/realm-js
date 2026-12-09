@@ -52,22 +52,10 @@ records:
       - should_compact_on_launch_function
       - automatically_handle_backlinks_in_migrations
 
-  UserIdentity:
-    fields:
-      - id
-      - provider_type
-
-  UserAPIKey:
-    fields:
-      - id
-      - key
-      - name
-      - disabled
-
   SyncConfig:
     fields:
       - user
-      - partition_value
+      - partition
       - stop_policy
       - flx_sync_requested
       - error_handler
@@ -167,17 +155,6 @@ records:
       - headers
       - body
 
-  DeviceInfo:
-    fields:
-      - platform_version
-      - sdk_version
-      - sdk
-      - device_name
-      - device_version
-      - framework_name
-      - framework_version
-      - bundle_id
-
   AppConfig:
     fields:
       - app_id
@@ -185,7 +162,6 @@ records:
       - base_url
       - base_file_path
       - default_request_timeout_ms
-      - device_info
       - sync_client_config
       - metadata_mode
       - custom_encryption_key
@@ -267,7 +243,6 @@ classes:
       - file_exists
       - erase_subscription
       - get_results_description
-      - feed_buffer
       - make_ssl_verify_callback
       - needs_file_format_upgrade
       - sync_user_as_app_user
@@ -447,25 +422,9 @@ classes:
       - remove_all
       - try_erase
 
-  GoogleAuthCode:
-    methods:
-      - make
-
-  GoogleIdToken:
-    methods:
-      - make
-
   AppCredentials:
     methods:
-      - facebook
-      - anonymous
-      - apple
-      - google_auth
-      - google_id
-      - custom
       - username_password
-      - function
-      - api_key
 
   SyncUser:
     methods:
@@ -473,11 +432,6 @@ classes:
 
   User:
     methods:
-      - has_device_id
-      - device_id
-      - user_profile
-      - identities
-      - custom_data
       - subscribe
       - unsubscribe
       - path_for_realm
@@ -493,10 +447,6 @@ classes:
       - request_access_token
       - track_realm
 
-  UserProfile:
-    methods:
-      - data
-
   App:
     methods:
       - config
@@ -507,52 +457,13 @@ classes:
       - clear_cached_apps
       - log_in_with_credentials
       - log_out_user
-      - refresh_custom_data
-      - link_user
       - switch_user
       - remove_user
-      - delete_user
-      - usernamePasswordProviderClient
-      - userAPIKeyProviderClient
-      - push_notification_client
       - subscribe
       - unsubscribe
-      - call_function
-      - make_streaming_request
       - update_base_url
       - get_base_url
       - immediately_run_file_actions
-
-  WatchStream:
-    methods:
-      - make
-      - state
-      - error
-      - next_event
-
-  PushClient:
-    methods:
-      - register_device
-      - deregister_device
-
-  UsernamePasswordProviderClient:
-    methods:
-      - register_email
-      - retry_custom_confirmation
-      - confirm_user
-      - resend_confirmation_email
-      - reset_password
-      - send_reset_password_email
-      - call_reset_password_function
-
-  UserAPIKeyProviderClient:
-    methods:
-      - create_api_key
-      - fetch_api_key
-      - fetch_api_keys
-      - delete_api_key
-      - enable_api_key
-      - disable_api_key
 
   SyncManager:
     methods:

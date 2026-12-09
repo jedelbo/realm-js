@@ -32,7 +32,7 @@ export type OpenRealmConfiguration = ConfigurationWithoutSync | ConfigurationWit
 
 /**
  * Open a Realm for test usage with the specified config. By default this will use
- * a unique path for each Realm to avoid conflicts.
+ * a unique path for each Realm, and a unique partition for each synced Realm, to avoid conflicts.
  *
  * @param partialConfig Realm config
  * @param user Realm user
@@ -81,7 +81,7 @@ export function createSyncConfig(partialConfig: SyncedConfiguration = {}, user: 
     ...partialConfig,
     sync: {
       user: user,
-      ...(partialConfig.sync?.flexible ? { flexible: true } : { partitionValue: nonce }),
+      partition: nonce,
       _sessionStopPolicy: "immediately",
       ...partialConfig.sync,
     },
@@ -94,7 +94,6 @@ export function createLocalConfig(partialConfig: LocalConfiguration = {}): Confi
   return { path, ...partialConfig };
 }
 
-//TODO When bindgen is rebased on master, it could be worth moving this method to /src/utils/generators.ts that deals with generating random values
 function getRandomPathAndNonce(): { path: string; nonce: string } {
   const nonce = new BSON.ObjectId().toHexString();
   return {

@@ -22,12 +22,10 @@ import path from "node:path";
 import os from "node:os";
 import { existsSync } from "node:fs";
 
-import { importAppBefore, authenticateUserBefore } from "../hooks";
-import { buildAppConfig } from "../utils/build-app-config";
+import { appBefore, authenticateUserBefore } from "../hooks";
 
 const getAbsolutePath = () => os.tmpdir() + path.sep + new BSON.UUID().toHexString();
 const getRelativePath = () => "testFiles" + path.sep + new BSON.UUID().toHexString();
-const getPartitionValue = () => new BSON.UUID().toHexString();
 
 const schema = {
   name: "MixedClass",
@@ -37,7 +35,6 @@ const schema = {
     value: "mixed?",
   },
 };
-const FlexibleSchema = { ...schema, properties: { ...schema.properties, nonQueryable: "string?" } };
 
 describe("path configuration (local)", function () {
   it("relative path", function () {
@@ -59,34 +56,33 @@ describe("path configuration (local)", function () {
   });
 });
 
-describe("app configuration of root directory (flexible sync)", async function () {
-  // describe.only(`app configuration of root directory (flexible sync)`, async function () {
+describe("app configuration of root directory", async function () {
   this.timeout(60_000);
   const tmpdir = getAbsolutePath();
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync(), { baseFilePath: tmpdir });
+  appBefore({ baseFilePath: tmpdir });
   authenticateUserBefore();
 
-  it("directory and file created where expected", async function () {
-    expect(existsSync(tmpdir)).to.be.true; // importAppBefore will create `tmpdir`
+  it("directory and file created where expected", async function (this: AppContext & UserContext) {
+    expect(existsSync(tmpdir)).to.be.true; // appBefore will create `tmpdir`
     const config: Realm.Configuration = {
-      schema: [FlexibleSchema],
+      schema: [schema],
       sync: {
         // @ts-expect-error Using an internal API
         _sessionStopPolicy: SessionStopPolicy.Immediately,
-        flexible: true,
         user: this.user,
       },
     };
     const realm = new Realm(config);
     expect(existsSync(tmpdir)).to.be.true;
-    expect(realm.path.startsWith(tmpdir));
+    // The Realm of the default partition
+    expect(realm.path).equals(path.join(tmpdir, "realm-sync", this.app.id, this.user.id, "default.realm"));
     realm.close();
     Realm.deleteFile(config);
   });
 });
 
 describe("path configuration (partition based sync)", function () {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().partitionBasedSync());
+  appBefore();
   authenticateUserBefore();
 
   it("absolute path", async function () {
@@ -95,7 +91,6 @@ describe("path configuration (partition based sync)", function () {
       path: filename,
       schema: [schema],
       sync: {
-        partitionValue: getPartitionValue(),
         user: this.user,
       },
     });
@@ -111,7 +106,6 @@ describe("path configuration (partition based sync)", function () {
       path: filename,
       schema: [schema],
       sync: {
-        partitionValue: getPartitionValue(),
         user: this.user,
       },
     });
@@ -123,8 +117,8 @@ describe("path configuration (partition based sync)", function () {
   });
 });
 
-describe.skipIf(environment.skipFlexibleSync, "path configuration (flexible sync)", function () {
-  importAppBefore(buildAppConfig("with-flx").anonAuth().flexibleSync());
+describe("path configuration (flexible sync)", function () {
+  appBefore({}, { flexibleSync: true });
   authenticateUserBefore();
 
   it("absolute path", async function () {

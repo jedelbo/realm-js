@@ -20,12 +20,10 @@ import { expect } from "chai";
 import { spy } from "sinon";
 import Realm, { ConnectionState, ObjectSchema, BSON, SyncConfiguration, ProgressDirection, ProgressMode } from "realm";
 
-import { authenticateUserBefore, importAppBefore, openRealmBefore } from "../../hooks";
+import { adminCredentials, authenticateUserBefore, appBefore, appBeforeEach, openRealmBefore } from "../../hooks";
 import { DogSchema } from "../../schemas/person-and-dog-with-object-ids";
-import { getRegisteredEmailPassCredentials } from "../../utils/credentials";
 import { generatePartition } from "../../utils/generators";
 import { sleep } from "../../utils/sleep";
-import { buildAppConfig } from "../../utils/build-app-config";
 
 const DogForSyncSchema: Realm.ObjectSchema = {
   name: "Dog",
@@ -66,7 +64,7 @@ function waitForConnectionState(session: Realm.App.Sync.Session, state: string) 
   };
 }
 
-function getSyncConfiguration(user: Realm.User, partition: string): Realm.ConfigurationWithSync {
+function getSyncConfiguration(user: Realm.User): Realm.ConfigurationWithSync {
   const realmConfig: Realm.Configuration = {
     schema: [
       {
@@ -76,26 +74,24 @@ function getSyncConfiguration(user: Realm.User, partition: string): Realm.Config
           _id: "objectId",
           breed: "string?",
           name: "string",
-          partition: { type: "string", default: partition },
         },
       },
     ],
     sync: {
       user: user,
-      partitionValue: partition,
     },
   };
   return realmConfig;
 }
 
-async function getSyncConfWithUser(app: Realm.App, partition: any) {
-  const user = await app.logIn(Realm.Credentials.anonymous());
-  const config = getSyncConfiguration(user, partition);
+async function getSyncConfWithUser(app: Realm.App) {
+  const user = await app.logIn(adminCredentials());
+  const config = getSyncConfiguration(user);
   return { user, config };
 }
 
-function createObjects(user: Realm.User, partition: string): Promise<Realm> {
-  const config = getSyncConfiguration(user, partition);
+function createObjects(user: Realm.User): Promise<Realm> {
+  const config = getSyncConfiguration(user);
 
   const realm = new Realm(config);
   realm.write(() => {
@@ -116,16 +112,18 @@ function createObjects(user: Realm.User, partition: string): Promise<Realm> {
   });
 }
 
-async function seedDataWithExternalUser(app: Realm.App, partition: string) {
-  const credentials = Realm.Credentials.anonymous();
+async function seedDataWithExternalUser(app: Realm.App) {
+  const credentials = adminCredentials();
   const user = await app.logIn(credentials);
-  const realm = await createObjects(user, partition);
+  const realm = await createObjects(user);
   realm.close();
   user.logOut();
 }
 
 describe("SessionTest", () => {
-  importAppBefore(buildAppConfig("with-pbs").anonAuth().emailPasswordAuth().partitionBasedSync({ required: true }));
+  // The tests check the sessions of the app, which outlive the Realms they leave open or with a stop policy of
+  // "never", and they count the objects synced: each of them has an app of its own
+  appBeforeEach();
 
   describe("invalid syncsessions", () => {
     afterEach(() => Realm.clearTestState());
@@ -153,8 +151,7 @@ describe("SessionTest", () => {
     });
 
     it("config with onMigration and sync set", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
       config.onMigration = () => {
         /* empty function */
       };
@@ -165,8 +162,7 @@ describe("SessionTest", () => {
 
     it("invalid sync user object", async function (this: AppContext) {
       // test if an invalid object is used as user
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
       //@ts-expect-error setting an invalid user object
       config.sync.user = { username: "John Doe" };
       await expect(Realm.open(config)).rejectedWith(
@@ -175,8 +171,7 @@ describe("SessionTest", () => {
     });
 
     it("propagates custom http headers", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
       config.sync.customHttpHeaders = { language: "English" };
       const realm = new Realm(config);
       const session = realm.syncSession;
@@ -192,9 +187,8 @@ describe("SessionTest", () => {
 
     it("contains synced data from other instance", async function (this: AppContext) {
       const expectedObjectsCount = 3;
-      const partition = generatePartition();
-      await seedDataWithExternalUser(this.app, partition);
-      const { user, config } = await getSyncConfWithUser(this.app, partition);
+      await seedDataWithExternalUser(this.app);
+      const { user, config } = await getSyncConfWithUser(this.app);
       const realm = await Realm.open(config);
       const actualObjectsCount = realm.objects("Dog").length;
       expect(actualObjectsCount).equals(expectedObjectsCount);
@@ -203,14 +197,14 @@ describe("SessionTest", () => {
       expect(session?.user.id).equals(user.id);
       //@ts-expect-error comparing undefined with undefined, url does not exist on config.
       expect(session?.config.url).equals(config.sync?.url);
-      expect(session?.config.partitionValue).equals(config.sync?.partitionValue);
+      expect(session?.config.flexible).to.be.undefined;
+      expect(session?.config.partition).equals("default");
       expect(session?.config.user.id).equals(config.sync?.user.id);
       expect(session?.state).equals("active");
     });
 
     it("with destructive schema update throws", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
       const realm = await Realm.open(config);
       realm.close();
       // change the 'breed' property from 'string?' to 'string' to trigger a non-additive-only error.
@@ -225,10 +219,9 @@ describe("SessionTest", () => {
     });
 
     it("with an already existing local realm", async function (this: AppContext) {
-      const partition = generatePartition();
       const expectedObjectsCount = 3;
-      await seedDataWithExternalUser(this.app, partition);
-      const { user, config } = await getSyncConfWithUser(this.app, partition);
+      await seedDataWithExternalUser(this.app);
+      const { user, config } = await getSyncConfWithUser(this.app);
       config.schemaVersion = 1;
 
       // Open the Realm with a schema version of 1, then immediately close it.
@@ -246,7 +239,8 @@ describe("SessionTest", () => {
       expect(session?.user.id).equals(user.id);
       //@ts-expect-error comparing undefined with undefined, url does not exist on config.
       expect(session?.config.url).equals(config.sync?.url);
-      expect(session?.config.partitionValue).equals(config.sync?.partitionValue);
+      expect(session?.config.flexible).to.be.undefined;
+      expect(session?.config.partition).equals("default");
       expect(session?.config.user.id).equals(config.sync?.user.id);
       expect(session?.state).equals("active");
     });
@@ -255,11 +249,10 @@ describe("SessionTest", () => {
   describe("error handling", () => {
     afterEach(() => Realm.clearTestState());
     it("can simulate an error", async function (this: AppContext) {
-      const partition = generatePartition();
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       return this.app.logIn(credentials).then((user) => {
         return new Promise((resolve, _reject) => {
-          const config = getSyncConfiguration(user, partition);
+          const config = getSyncConfiguration(user);
           // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
           config.sync!.onError = (_, error: any) => {
             try {
@@ -288,8 +281,7 @@ describe("SessionTest", () => {
     afterEach(() => Realm.clearTestState());
     it("is called", async function (this: AppContext) {
       this.timeout(5000);
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
 
       const progressCallback = spy();
       await Realm.open(config).progress(progressCallback);
@@ -298,8 +290,7 @@ describe("SessionTest", () => {
     });
 
     it("removing progress notification does not invoke callback again", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { user, config } = await getSyncConfWithUser(this.app, partition);
+      const { user, config } = await getSyncConfWithUser(this.app);
       const realm = new Realm(config);
       let unregisterFunc: () => void;
       const writeDataFunc = () => {
@@ -352,12 +343,11 @@ describe("SessionTest", () => {
   describe("Connection", () => {
     afterEach(() => Realm.clearTestState());
     it("can add connectionNotification", async function (this: AppContext) {
-      const partition = generatePartition();
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       return this.app
         .logIn(credentials)
         .then((u) => {
-          const config = getSyncConfiguration(u, partition);
+          const config = getSyncConfiguration(u);
           return Realm.open(config);
         })
         .then((realm) => {
@@ -373,12 +363,11 @@ describe("SessionTest", () => {
     });
 
     it("can remove connectionNotification", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
-      const partition = generatePartition();
+      const credentials = adminCredentials();
       return this.app
         .logIn(credentials)
         .then((u) => {
-          const config = getSyncConfiguration(u, partition);
+          const config = getSyncConfiguration(u);
           return Realm.open(config);
         })
         .then((realm) => {
@@ -401,12 +390,11 @@ describe("SessionTest", () => {
     });
 
     it("reflects correct connection state", async function (this: AppContext) {
-      const partition = generatePartition();
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       return this.app
         .logIn(credentials)
         .then((u) => {
-          const config = getSyncConfiguration(u, partition);
+          const config = getSyncConfiguration(u);
           return Realm.open(config);
         })
         .then(async (realm) => {
@@ -452,8 +440,7 @@ describe("SessionTest", () => {
   describe("pausing and resuming synchronization", () => {
     afterEach(() => Realm.clearTestState());
     it("can resume and pause synchronization", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
 
       const realm = await Realm.open(config);
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -468,8 +455,7 @@ describe("SessionTest", () => {
     });
 
     it("can resume multiple times", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { config } = await getSyncConfWithUser(this.app, partition);
+      const { config } = await getSyncConfWithUser(this.app);
 
       const realm = await Realm.open(config);
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -485,10 +471,9 @@ describe("SessionTest", () => {
     });
 
     it("multiple following pauses are treated as one", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       const user = await this.app.logIn(credentials);
-      const partition = generatePartition();
-      const config = getSyncConfiguration(user, partition);
+      const config = getSyncConfiguration(user);
 
       const realm = await Realm.open(config);
       // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -504,10 +489,9 @@ describe("SessionTest", () => {
     });
 
     it("reconnecting", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       const user = await this.app.logIn(credentials);
-      const partition = generatePartition();
-      const config = getSyncConfiguration(user, partition);
+      const config = getSyncConfiguration(user);
 
       const realm = await Realm.open(config);
 
@@ -526,13 +510,12 @@ describe("SessionTest", () => {
     afterEach(() => Realm.clearTestState());
     it("uploaded data from one user is propagated to another", async function (this: AppContext) {
       let realm2: Realm;
-      const partition = generatePartition();
 
-      const credentials = Realm.Credentials.anonymous();
+      const credentials = adminCredentials();
       return this.app
         .logIn(credentials)
         .then((user1) => {
-          const config1 = getSyncConfiguration(user1, partition);
+          const config1 = getSyncConfiguration(user1);
           return Realm.open(config1);
         })
         .then((realm1) => {
@@ -542,10 +525,10 @@ describe("SessionTest", () => {
           return realm1.syncSession?.uploadAllLocalChanges(1000);
         })
         .then(() => {
-          return this.app.logIn(Realm.Credentials.anonymous());
+          return this.app.logIn(adminCredentials());
         })
         .then((user2) => {
-          const config2 = getSyncConfiguration(user2, partition);
+          const config2 = getSyncConfiguration(user2);
           return Realm.open(config2).then((r) => {
             realm2 = r;
             return realm2.syncSession?.downloadAllServerChanges();
@@ -557,11 +540,10 @@ describe("SessionTest", () => {
     });
 
     it("timeout on download successfully throws", async function (this: AppContext) {
-      const partition = generatePartition();
       let realm!: Realm;
       await expect(
-        this.app.logIn(Realm.Credentials.anonymous()).then((user) => {
-          const config = getSyncConfiguration(user, partition);
+        this.app.logIn(adminCredentials()).then((user) => {
+          const config = getSyncConfiguration(user);
           realm = new Realm(config);
           return realm.syncSession?.downloadAllServerChanges(1);
         }),
@@ -569,10 +551,9 @@ describe("SessionTest", () => {
     });
 
     it("timeout on upload successfully throws", async function (this: AppContext) {
-      const partition = generatePartition();
       expect(
-        this.app.logIn(Realm.Credentials.anonymous()).then((user) => {
-          const config = getSyncConfiguration(user, partition);
+        this.app.logIn(adminCredentials()).then((user) => {
+          const config = getSyncConfiguration(user);
           const realm = new Realm(config);
           return realm.syncSession?.uploadAllLocalChanges(1);
         }),
@@ -583,10 +564,9 @@ describe("SessionTest", () => {
   describe("reconnect", () => {
     afterEach(() => Realm.clearTestState());
     it("smoketest", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
-      const partition = generatePartition();
+      const credentials = adminCredentials();
       return this.app.logIn(credentials).then((user) => {
-        const config = getSyncConfiguration(user, partition);
+        const config = getSyncConfiguration(user);
         // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const realm = new Realm(config);
 
@@ -603,10 +583,9 @@ describe("SessionTest", () => {
       //@ts-expect-error internal method
       expect(Realm.App.Sync._hasExistingSessions(this.app)).to.be.false;
 
-      const credentials = Realm.Credentials.anonymous();
-      const partition = generatePartition();
+      const credentials = adminCredentials();
       return this.app.logIn(credentials).then((user) => {
-        const config = getSyncConfiguration(user, partition);
+        const config = getSyncConfiguration(user);
         const realm = new Realm(config);
         //@ts-expect-error internal method
         expect(Realm.App.Sync._hasExistingSessions(this.app)).to.be.true;
@@ -630,18 +609,16 @@ describe("SessionTest", () => {
   describe("getSyncSession", () => {
     afterEach(() => Realm.clearTestState());
     it("returns null on non existing session", async function (this: AppContext) {
-      const partition = generatePartition();
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
-      const session = Realm.App.Sync.getSyncSession(user, partition);
+      const user = await this.app.logIn(adminCredentials());
+      const session = Realm.App.Sync.getSyncSession(user);
       expect(session).to.be.null;
       user.logOut();
     });
 
     it("successfully returns existing session", async function (this: AppContext) {
-      const partition = generatePartition();
-      const { user, config } = await getSyncConfWithUser(this.app, partition);
+      const { user, config } = await getSyncConfWithUser(this.app);
       const realm = new Realm(config);
-      const session = Realm.App.Sync.getSyncSession(user, partition);
+      const session = Realm.App.Sync.getSyncSession(user);
       expect(session).to.not.be.null;
       user.logOut();
       realm.close();
@@ -651,13 +628,12 @@ describe("SessionTest", () => {
   describe("getAllSyncSession", () => {
     afterEach(() => Realm.clearTestState());
     it("returns correct number of active sesions", async function (this: AppContext) {
-      const partition = generatePartition();
-      const user = await this.app.logIn(Realm.Credentials.anonymous());
+      const user = await this.app.logIn(adminCredentials());
       // no sessions should be active initially
       const sessions1 = Realm.App.Sync.getAllSyncSessions(user);
       expect(sessions1.length).equals(0);
 
-      const config = getSyncConfiguration(user, partition);
+      const config = getSyncConfiguration(user);
       new Realm(config);
 
       const sessions2 = Realm.App.Sync.getAllSyncSessions(user);
@@ -669,12 +645,11 @@ describe("SessionTest", () => {
   describe("sessionStopPolicy", () => {
     afterEach(() => Realm.clearTestState());
     it("can only set valid properties", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
-      const partition = generatePartition();
+      const credentials = adminCredentials();
 
       return this.app.logIn(credentials).then((user) => {
         // Check valid input
-        const config1 = getSyncConfiguration(user, partition);
+        const config1 = getSyncConfiguration(user);
         //@ts-expect-error internal field
         config1.sync._sessionStopPolicy = "after-upload";
 
@@ -699,12 +674,11 @@ describe("SessionTest", () => {
     });
 
     it("stop policy immediately succesfully removes session when realm is out of scope", async function (this: AppContext) {
-      const credentials = Realm.Credentials.anonymous();
-      const partition = generatePartition();
+      const credentials = adminCredentials();
 
       return this.app.logIn(credentials).then((user) => {
         // Check valid input
-        const config = getSyncConfiguration(user, partition);
+        const config = getSyncConfiguration(user);
         //@ts-expect-error internal field
         config.sync._sessionStopPolicy = "immediately";
 
@@ -722,35 +696,13 @@ describe("SessionTest", () => {
     });
   });
 
-  it("rejects non accepted value types", async function (this: AppContext) {
-    const testPartitionValues = [
-      true,
-      {},
-      [],
-      undefined,
-      Number.MAX_SAFE_INTEGER + 1,
-      1.2,
-      0.0000000000000001,
-      -0.0000000000000001,
-      -1.3,
-      -Number.MAX_SAFE_INTEGER - 1,
-    ];
-
-    for (const partition of testPartitionValues) {
-      const { config } = await getSyncConfWithUser(this.app, partition);
-      // Note: We do not test with Realm.open() as we do not care about server errors (these tests MUST fail before hitting the server).
-      expect(() => new Realm(config)).throws;
-    }
-  });
-
   describe("deleteModel", () => {
     afterEach(() => Realm.clearTestState());
     it("throws when sync is active", async function (this: AppContext) {
-      const partition = generatePartition();
       return this.app
-        .logIn(Realm.Credentials.anonymous())
+        .logIn(adminCredentials())
         .then((u) => {
-          const config = getSyncConfiguration(u, partition);
+          const config = getSyncConfiguration(u);
           return Realm.open(config);
         })
         .then((realm) => {
@@ -772,9 +724,8 @@ describe("SessionTest", () => {
       Test that we can create encrypted copies of a realm, and that only the
       correct encryption key will allow us to re-open that copy
     */
-      const credentials1 = await getRegisteredEmailPassCredentials(this.app);
-      const credentials2 = await getRegisteredEmailPassCredentials(this.app);
-      const partition = generatePartition();
+      const credentials1 = adminCredentials(0);
+      const credentials2 = adminCredentials(1);
 
       /*
       Test 1:  assert that we can create an encrypted copy of a realm and
@@ -784,7 +735,6 @@ describe("SessionTest", () => {
       const config1: Realm.Configuration = {
         sync: {
           user: user1,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -799,7 +749,6 @@ describe("SessionTest", () => {
             age: i,
             firstName: "John",
             lastName: "Smith",
-            partition: partition,
           });
         }
       });
@@ -824,7 +773,6 @@ describe("SessionTest", () => {
       let encryptedCopyConfig: Realm.Configuration = {
         sync: {
           user: user2,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -845,7 +793,6 @@ describe("SessionTest", () => {
       encryptedCopyConfig = {
         sync: {
           user: user2,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -868,7 +815,6 @@ describe("SessionTest", () => {
       encryptedCopyConfig = {
         sync: {
           user: user2,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -885,10 +831,9 @@ describe("SessionTest", () => {
 
     it("has expected behaviour", async function (this: AppContext) {
       this.longTimeout();
-      const credentials1 = await getRegisteredEmailPassCredentials(this.app);
-      const credentials2 = await getRegisteredEmailPassCredentials(this.app);
-      const credentials3 = await getRegisteredEmailPassCredentials(this.app);
-      const partition = generatePartition();
+      const credentials1 = adminCredentials(0);
+      const credentials2 = adminCredentials(1);
+      const credentials3 = adminCredentials(2);
 
       /*
       Test 1:  check whether calls to `writeCopyTo` are allowed at the right times
@@ -897,7 +842,6 @@ describe("SessionTest", () => {
       const config1: Realm.Configuration = {
         sync: {
           user: user1,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -914,7 +858,6 @@ describe("SessionTest", () => {
             age: i,
             firstName: "John",
             lastName: "Smith",
-            partition,
           });
         }
       });
@@ -942,7 +885,6 @@ describe("SessionTest", () => {
             age: i,
             firstName: "John",
             lastName: "Smith",
-            partition,
           });
         }
       });
@@ -953,7 +895,6 @@ describe("SessionTest", () => {
       const outputConfig2: Realm.Configuration = {
         sync: {
           user: user1,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -984,7 +925,6 @@ describe("SessionTest", () => {
       const config2: Realm.Configuration = {
         sync: {
           user: user2,
-          partitionValue: partition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
         },
@@ -1010,7 +950,6 @@ describe("SessionTest", () => {
             age: i,
             firstName: "John",
             lastName: "Smith",
-            partition,
           });
         }
       });
@@ -1028,9 +967,9 @@ describe("SessionTest", () => {
       Realm.deleteFile(config2);
 
       /*
-      Test 3:  open a copy of our realm with a new user and a new
-        partition key.  We expect it to fail because of the mismatch
-        in partition keys
+      Test 3:  open a copy of our realm with a new user and another
+        partition, whose Realm on the server is another one.  We expect it
+        to fail because the copy was synced with the Realm of the first partition
       */
       const realm3Path = realm1Path + "copy3.realm";
       const outputConfig3 = { ...config1, path: realm3Path };
@@ -1041,7 +980,7 @@ describe("SessionTest", () => {
       const config3: Realm.Configuration = {
         sync: {
           user: user3,
-          partitionValue: otherPartition,
+          partition: otherPartition,
           //@ts-expect-error internal field
           _sessionStopPolicy: "immediately", // Make it safe to delete files after realm.close()
           clientReset: {
@@ -1067,7 +1006,7 @@ describe("SessionTest", () => {
 });
 
 describe("Flexible sync session", () => {
-  importAppBefore(buildAppConfig().anonAuth().flexibleSync());
+  appBefore({}, { flexibleSync: true });
 
   describe("internal file ident", () => {
     authenticateUserBefore();

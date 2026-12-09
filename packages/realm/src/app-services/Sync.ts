@@ -27,8 +27,7 @@ import {
   type OpenRealmBehaviorConfiguration,
   OpenRealmBehaviorType,
   OpenRealmTimeOutBehavior,
-  type PartitionValue,
-  toBindingSyncConfig,
+  pathForSyncedRealm,
   validateSyncConfiguration,
 } from "./SyncConfiguration";
 
@@ -54,13 +53,15 @@ export class Sync {
     return user.internal.app.syncManager.getAllSessionsFor(user.internal).map((session) => new SyncSession(session));
   }
   /**
-   * Get the session associated with a particular user and partition value.
+   * Get the session of a user's Realm: the Realm of the user's app with the given partition, stored in its default
+   * location.
+   * @param user - The user of the Realm.
+   * @param partition - The partition of the Realm, `"default"` if not given.
    * @since 10.0.0
    */
-  static getSyncSession(user: User, partitionValue: PartitionValue): SyncSession | null {
-    validateSyncConfiguration({ user, partitionValue });
-    const config = toBindingSyncConfig({ user, partitionValue });
-    const path = user.internal.pathForRealm(config, undefined);
+  static getSyncSession(user: User, partition?: string): SyncSession | null {
+    validateSyncConfiguration({ user, partition });
+    const path = pathForSyncedRealm({ user, partition }, undefined);
     const session = user.internal.app.syncManager.getExistingActiveSession(path);
     if (session) {
       return new SyncSession(session);
@@ -117,7 +118,6 @@ export class Sync {
    *     // schema, etc.
    *     sync: {
    *       user,
-   *       partitionValue,
    *       error: (session, error) => {
    *         if (error.name === 'ClientReset') {
    *           let path = realm.path; // realm.path will no be accessible after realm.close()
@@ -178,7 +178,6 @@ export class Sync {
 
 // import * as internal from "../internal";
 import * as SyncSessionNS from "./SyncSession";
-import * as SyncConfigurationNS from "./SyncConfiguration";
 import * as BaseSubscriptionSetNS from "./BaseSubscriptionSet";
 import * as SubscriptionSetNS from "./SubscriptionSet";
 import * as SubscriptionNS from "./Subscription";
@@ -192,7 +191,6 @@ export namespace Sync {
   export import LogLevel = LogLevelNS.LogLevel;
   export import NumericLogLevel = LogLevelNS.NumericLogLevel;
   export import MutableSubscriptionSet = MutableSubscriptionSetNS.MutableSubscriptionSet;
-  export import PartitionValue = SyncConfigurationNS.PartitionValue;
   export import SubscriptionOptions = MutableSubscriptionSetNS.SubscriptionOptions;
   export import SubscriptionSet = SubscriptionSetNS.SubscriptionSet;
   export import SubscriptionSetState = BaseSubscriptionSetNS.SubscriptionSetState;

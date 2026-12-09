@@ -19,31 +19,24 @@
 import React from "react";
 import Realm from "realm";
 import { renderHook } from "@testing-library/react-native";
-import { AppConfigBuilder } from "@realm/app-importer";
 
 import { AppProvider } from "../AppProvider";
 import { useAuth } from "../useAuth";
-import { baseUrl, importApp, testAuthOperation } from "./helpers";
+import { testAuthOperation, unreachableBaseUrl } from "./helpers";
 
-function renderAuth(appId: string, baseUrl: string) {
+function renderAuth() {
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <AppProvider id={appId} baseUrl={baseUrl}>
+    <AppProvider id="use-auth-test" baseUrl={unreachableBaseUrl} metadata={{ mode: Realm.MetadataMode.InMemory }}>
       {children}
     </AppProvider>
   );
   return renderHook(() => useAuth(), { wrapper });
 }
 
-// These will all fail since we haven't configured any of the auth providers
-// The tests for the authentication methods themselves should be written elsewhere
+// The logins fail, since no token issuer is listening at the URL.
+// The tests for the authentication itself are written elsewhere.
 describe("useAuth", () => {
   describe("all methods are callable and report a state", () => {
-    let appId: string;
-    beforeAll(async () => {
-      const config = new AppConfigBuilder("test-app");
-      ({ appId } = await importApp(config.config));
-    });
-
     // Muting the logger to make the failing requests less noisy
     beforeAll(() => {
       Realm.setLogLevel("off");
@@ -54,70 +47,23 @@ describe("useAuth", () => {
     });
 
     it("logIn", async () => {
-      const { result } = renderAuth(appId, baseUrl);
+      const { result } = renderAuth();
       await testAuthOperation({
-        authOperation: () => result.current.logIn({ email: "test@test.com", password: "password" }),
+        authOperation: () => result.current.logIn(Realm.Credentials.usernamePassword("test", "password")),
         expectedResult: () => expect(result.current.result.error).toBeDefined(),
       });
     });
-    it("logInWithAnonymous", async () => {
-      const { result } = renderAuth(appId, baseUrl);
+
+    it("logInWithUsernamePassword", async () => {
+      const { result } = renderAuth();
       await testAuthOperation({
-        authOperation: () => result.current.logInWithAnonymous(),
+        authOperation: () => result.current.logInWithUsernamePassword({ username: "test", password: "password" }),
         expectedResult: () => expect(result.current.result.error).toBeDefined(),
       });
     });
-    it("logInWithApiKey", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithApiKey("12345"),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithEmailPassword", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithEmailPassword({ email: "test@test.com", password: "password" }),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithJWT", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithJWT("token"),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithGoogle", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithGoogle({ idToken: "1234" }),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithApple", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithApple("token"),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithFacebook", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithFacebook("token"),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
-    it("logInWithFunction", async () => {
-      const { result } = renderAuth(appId, baseUrl);
-      await testAuthOperation({
-        authOperation: () => result.current.logInWithFunction({ foo: "bar" }),
-        expectedResult: () => expect(result.current.result.error).toBeDefined(),
-      });
-    });
+
     it("logOut", async () => {
-      const { result } = renderAuth(appId, baseUrl);
+      const { result } = renderAuth();
       await testAuthOperation({
         authOperation: () => result.current.logOut(),
         expectedResult: () => expect(result.current.result.success).toBeTruthy(),

@@ -19,15 +19,14 @@
 import nodeFetch from "node-fetch";
 import Realm from "realm";
 
-import { importAppBefore } from "../hooks";
-import { buildAppConfig } from "../utils/build-app-config";
-import { baseUrl } from "../hooks/import-app-before";
+import { adminCredentials, appBefore } from "../hooks";
+import { baseUrl } from "../hooks/app-before";
 
 describe("passing node-fetch to AppConfiguration", () => {
-  importAppBefore(buildAppConfig().anonAuth());
+  appBefore();
 
   it("is supported", async function (this: AppContext) {
-    const app = new Realm.App({ id: this.app.id, baseUrl, fetch: nodeFetch });
-    await app.logIn(Realm.Credentials.anonymous());
+    const app = new Realm.App({ id: this.app.id, baseUrl: baseUrl as string, fetch: nodeFetch });
+    await app.logIn(adminCredentials());
   });
 });
